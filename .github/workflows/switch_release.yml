@@ -10,7 +10,7 @@ name: Switch build and release
 # engine-picker compares it with the installed one.
 on:
   push:
-    branches: ["renpy-*"]
+    branches: ["8.*"]
     tags: ["switch-v*"]
     paths-ignore: ["**.md"]
   workflow_dispatch:
