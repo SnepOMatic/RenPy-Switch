@@ -1,7 +1,7 @@
 name: Switch build and release
 # Builds renpy_loader.nro.
 #
-#   git tag switch-v1 && git push origin switch-v1      (your remote's name instead of origin)
+#   git tag 8.6.2.1-switch && git push origin 8.6.2.1-switch      (your remote's name instead of origin)
 #
 # publishes it as a release. Pushes to the branch, and runs started by hand, only build it:
 # the file is on the run's page.
@@ -11,7 +11,7 @@ name: Switch build and release
 on:
   push:
     branches: ["8.*"]
-    tags: ["switch-v*"]
+    tags: ["*-switch", "switch-v*"]
     paths-ignore: ["**.md"]
   workflow_dispatch:
 

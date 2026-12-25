@@ -15,6 +15,6 @@ This is a personal project and therefore carries no warrantee of
  - being attributed correctly.
 
 ## Releases
-Pushing a tag named `switch-v...` builds and publishes `renpy_loader.nro` with GitHub Actions
+Pushing a tag that ends in `-switch` (such as `8.6.2.1-switch`) builds and publishes `renpy_loader.nro` with GitHub Actions
 (`.github/workflows/switch_release.yml`), and engine-picker offers it as an update. The build needs
 the compiled Python once in a release of its own: see `ci/make_ci_deps.sh`.
