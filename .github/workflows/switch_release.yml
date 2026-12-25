@@ -1,0 +1,74 @@
+name: Switch build and release
+# Builds renpy_loader.nro.
+#
+#   git tag switch-v1 && git push origin switch-v1      (your remote's name instead of origin)
+#
+# publishes it as a release. Pushes to the branch, and runs started by hand, only build it:
+# the file is on the run's page.
+#
+# The build number is 100 + the number of runs of this workflow, so it only goes up.
+# engine-picker compares it with the installed one.
+on:
+  push:
+    branches: ["renpy-*"]
+    tags: ["switch-v*"]
+    paths-ignore: ["**.md"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  # Release holding CPython for the Switch; see ci/make_ci_deps.sh.
+  CI_DEPS_TAG: ci-deps-1
+  # The SDL3 Switch fork (SnepOMatic/SDL3-Switch). A repository variable SDL3_REF overrides it.
+  SDL3_REF: ${{ vars.SDL3_REF || 'switch-sdl-3.5.x' }}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container: devkitpro/devkita64:20260219
+    timeout-minutes: 180
+    outputs:
+      build: ${{ steps.number.outputs.build }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - id: number
+        run: echo "build=$((100 + GITHUB_RUN_NUMBER))" >> "$GITHUB_OUTPUT"
+      - name: Build
+        env:
+          CI_DEPS_URL: https://github.com/${{ github.repository }}/releases/download/${{ env.CI_DEPS_TAG }}/pynx-3.13.14-switch.tar.xz
+          SWITCH_BUILD_NUMBER: ${{ steps.number.outputs.build }}
+        run: |
+          bash ci/ci_build.sh
+          mkdir -p dist
+          cp raw/renpy_loader.nro dist/
+      - name: version.json
+        run: python3 ci/release_manifest.py --out dist/version.json "renpy=dist/renpy_loader.nro@$GITHUB_SHA"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: renpy_loader
+          path: dist/
+          if-no-files-found: error
+
+  release:
+    needs: build
+    if: github.ref_type == 'tag' && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: renpy_loader
+          path: dist
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cat > notes.md <<NOTES
+          Ren'Py loader for Nintendo Switch homebrew: $(jq -r '.files[0].version' dist/version.json).
+
+          engine-picker installs this for you (+ in the picker). By hand: copy renpy_loader.nro to \`sdmc:/switch/engines/\`.
+          NOTES
+          gh release create "$GITHUB_REF_NAME" dist/renpy_loader.nro dist/version.json -R "$GITHUB_REPOSITORY" \
+            --verify-tag --latest --title "$GITHUB_REF_NAME (build ${{ needs.build.outputs.build }})" --notes-file notes.md

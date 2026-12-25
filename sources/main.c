@@ -7,15 +7,15 @@
 #include <unistd.h>
 #include <time.h>
 #include <sys/stat.h>
-#include <SDL2/SDL.h>
-#include <SDL2/SDL_image.h>
+#include <SDL3/SDL.h>
+#include <SDL3_image/SDL_image.h>
 #include <EGL/egl.h>
 #include <png.h>
 #include "video_player.h"
 /* Compile the game picker straight into main.o via #include, instead of listing it
    as a separate CMake source. This sidesteps a mount/cmake-cache flake where CMake
    kept configuring without game_picker.c (undefined reference to game_picker_run at
-   link). game_picker.c pulls in its own headers (SDL_ttf, zlib, dirent, ...). */
+   link). game_picker.c pulls in its own headers (zlib, dirent, ...). */
 #include "game_picker.c"
 
 #include <libavformat/avformat.h>
@@ -51,58 +51,60 @@ void __libnx_exception_handler(ThreadExceptionDump *ctx)
 }
 
 
+/* Log the linked SDL3_image version. SDL3_image has no IMG_Init(): the decoders are
+   fixed when it is built (build_sdl3_image_switch.sh enables PNG, JPG, WebP and AVIF),
+   so the version is what tells builds apart in renpy_switch.log. */
+static void log_image_support(void)
+{
+    int v = IMG_Version();
+    printf("[img] SDL3_image %d.%d.%d (built against %d.%d.%d)\n",
+           SDL_VERSIONNUM_MAJOR(v), SDL_VERSIONNUM_MINOR(v), SDL_VERSIONNUM_MICRO(v),
+           SDL_IMAGE_MAJOR_VERSION, SDL_IMAGE_MINOR_VERSION, SDL_IMAGE_MICRO_VERSION);
+    fflush(stdout);
+}
+
+
 void show_logos(void)
 {
     printf("=== Showing logos ===\n");
     
     // Инициализируем только то, что нужно для логотипов
-    if (SDL_InitSubSystem(SDL_INIT_VIDEO | SDL_INIT_JOYSTICK | SDL_INIT_GAMECONTROLLER) < 0) {
+    if (!SDL_InitSubSystem(SDL_INIT_VIDEO | SDL_INIT_JOYSTICK | SDL_INIT_GAMEPAD)) {
         printf("SDL_InitSubSystem failed for logos: %s\n", SDL_GetError());
         return;
     }
     
-    int img_flags = IMG_INIT_PNG | IMG_INIT_JPG | IMG_INIT_TIF | IMG_INIT_WEBP;
-    if (!(IMG_Init(img_flags) & img_flags)) {
-        printf("IMG_Init failed: %s\n", IMG_GetError());
-        SDL_QuitSubSystem(SDL_INIT_VIDEO | SDL_INIT_JOYSTICK | SDL_INIT_GAMECONTROLLER);
-        return;
-    }
-    
     // Открываем все доступные контроллеры
-    for (int i = 0; i < SDL_NumJoysticks(); i++) {
-        if (SDL_IsGameController(i)) {
-            SDL_GameController* controller = SDL_GameControllerOpen(i);
+    {
+        int npads = 0;
+        SDL_JoystickID *pads = SDL_GetGamepads(&npads);
+        for (int i = 0; i < npads; i++) {
+            SDL_Gamepad* controller = SDL_OpenGamepad(pads[i]);
             if (controller) {
-                printf("Opened controller %d: %s\n", i, SDL_GameControllerName(controller));
+                printf("Opened controller %d: %s\n", i, SDL_GetGamepadName(controller));
             }
         }
+        SDL_free(pads);
     }
     
     // Создаем окно и рендерер для логотипов
-    SDL_Window* logo_window = SDL_CreateWindow("Logos", 
-                                          SDL_WINDOWPOS_CENTERED, 
-                                          SDL_WINDOWPOS_CENTERED, 
-                                          1280, 720, 
-                                          SDL_WINDOW_FULLSCREEN | SDL_WINDOW_SHOWN);
+    SDL_Window* logo_window = SDL_CreateWindow("Logos", 1280, 720, SDL_WINDOW_FULLSCREEN | SDL_WINDOW_OPENGL);
     
     if (!logo_window) {
         printf("SDL_CreateWindow failed: %s\n", SDL_GetError());
-        IMG_Quit();
-        SDL_QuitSubSystem(SDL_INIT_VIDEO | SDL_INIT_JOYSTICK | SDL_INIT_GAMECONTROLLER);
+        SDL_QuitSubSystem(SDL_INIT_VIDEO | SDL_INIT_JOYSTICK | SDL_INIT_GAMEPAD);
         return;
     }
     
-    SDL_Renderer* logo_renderer = SDL_CreateRenderer(logo_window, -1, 
-                                                SDL_RENDERER_ACCELERATED | 
-                                                SDL_RENDERER_PRESENTVSYNC);
+    SDL_Renderer* logo_renderer = SDL_CreateRenderer(logo_window, NULL);
     
     if (!logo_renderer) {
         printf("SDL_CreateRenderer failed: %s\n", SDL_GetError());
         SDL_DestroyWindow(logo_window);
-        IMG_Quit();
-        SDL_QuitSubSystem(SDL_INIT_VIDEO | SDL_INIT_JOYSTICK | SDL_INIT_GAMECONTROLLER);
+        SDL_QuitSubSystem(SDL_INIT_VIDEO | SDL_INIT_JOYSTICK | SDL_INIT_GAMEPAD);
         return;
     }
+    SDL_SetRenderVSync(logo_renderer, 1);
     
     // Загружаем логотипы
     SDL_Texture* logo1 = NULL;
@@ -146,8 +148,7 @@ void show_logos(void)
         printf("No logos found, continuing without them\n");
         SDL_DestroyRenderer(logo_renderer);
         SDL_DestroyWindow(logo_window);
-        IMG_Quit();
-        SDL_QuitSubSystem(SDL_INIT_VIDEO | SDL_INIT_JOYSTICK | SDL_INIT_GAMECONTROLLER);
+        SDL_QuitSubSystem(SDL_INIT_VIDEO | SDL_INIT_JOYSTICK | SDL_INIT_GAMEPAD);
         return;
     }
     
@@ -157,23 +158,23 @@ void show_logos(void)
     printf("Display dimensions: %d x %d\n", display_width, display_height);
     
     // Получаем размеры логотипов
-    int logo1_width = 0, logo1_height = 0;
-    int logo2_width = 0, logo2_height = 0;
+    float logo1_width = 0, logo1_height = 0;
+    float logo2_width = 0, logo2_height = 0;
     
     if (logo1) {
-        SDL_QueryTexture(logo1, NULL, NULL, &logo1_width, &logo1_height);
-        printf("Logo1 dimensions: %d x %d\n", logo1_width, logo1_height);
+        SDL_GetTextureSize(logo1, &logo1_width, &logo1_height);
+        printf("Logo1 dimensions: %.0f x %.0f\n", logo1_width, logo1_height);
     }
     
     if (logo2) {
-        SDL_QueryTexture(logo2, NULL, NULL, &logo2_width, &logo2_height);
-        printf("Logo2 dimensions: %d x %d\n", logo2_width, logo2_height);
+        SDL_GetTextureSize(logo2, &logo2_width, &logo2_height);
+        printf("Logo2 dimensions: %.0f x %.0f\n", logo2_width, logo2_height);
     }
     
     // Позиции логотипов
-    SDL_Rect logo1_rect = {0, 0, logo1_width, logo1_height}; // Левый верхний угол
+    SDL_FRect logo1_rect = {0, 0, logo1_width, logo1_height}; // Левый верхний угол
     
-    SDL_Rect logo2_rect = {
+    SDL_FRect logo2_rect = {
         display_width - logo2_width,    // Правый край
         display_height - logo2_height,  // Нижний край
         logo2_width,
@@ -181,7 +182,7 @@ void show_logos(void)
     };
     
     // Основной цикл отображения логотипов
-    Uint32 start_time = SDL_GetTicks();
+    Uint64 start_time = SDL_GetTicks();
     bool running = true;
     bool skip_requested = false;
     
@@ -191,41 +192,41 @@ void show_logos(void)
         // Проверяем события
         while (SDL_PollEvent(&event)) {
             switch (event.type) {
-                case SDL_QUIT:
+                case SDL_EVENT_QUIT:
                     running = false;
                     skip_requested = true;
                     break;
                     
-                case SDL_KEYDOWN:
-                    printf("Key pressed: %s\n", SDL_GetKeyName(event.key.keysym.sym));
+                case SDL_EVENT_KEY_DOWN:
+                    printf("Key pressed: %s\n", SDL_GetKeyName(event.key.key));
                     running = false;
                     skip_requested = true;
                     break;
                     
-                case SDL_JOYBUTTONDOWN:
-                    printf("Joystick button pressed: joystick=%d, button=%d\n", 
-                           event.jbutton.which, event.jbutton.button);
+                case SDL_EVENT_JOYSTICK_BUTTON_DOWN:
+                    printf("Joystick button pressed: joystick=%u, button=%d\n", 
+                           (unsigned)event.jbutton.which, event.jbutton.button);
                     running = false;
                     skip_requested = true;
                     break;
                     
-                case SDL_CONTROLLERBUTTONDOWN:
-                    printf("Controller button pressed: controller=%d, button=%d\n", 
-                           event.cbutton.which, event.cbutton.button);
+                case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
+                    printf("Controller button pressed: controller=%u, button=%d\n", 
+                           (unsigned)event.gbutton.which, event.gbutton.button);
                     running = false;
                     skip_requested = true;
                     break;
                     
-                case SDL_JOYDEVICEADDED:
-                    if (SDL_IsGameController(event.jdevice.which)) {
-                        SDL_GameController* controller = SDL_GameControllerOpen(event.jdevice.which);
+                case SDL_EVENT_JOYSTICK_ADDED:
+                    if (SDL_IsGamepad(event.jdevice.which)) {
+                        SDL_Gamepad* controller = SDL_OpenGamepad(event.jdevice.which);
                         if (controller) {
-                            printf("Controller connected: %s\n", SDL_GameControllerName(controller));
+                            printf("Controller connected: %s\n", SDL_GetGamepadName(controller));
                         }
                     }
                     break;
                     
-                case SDL_JOYDEVICEREMOVED:
+                case SDL_EVENT_JOYSTICK_REMOVED:
                     printf("Controller disconnected\n");
                     break;
             }
@@ -255,11 +256,11 @@ void show_logos(void)
         
         // Рисуем логотипы
         if (logo1) {
-            SDL_RenderCopy(logo_renderer, logo1, NULL, &logo1_rect);
+            SDL_RenderTexture(logo_renderer, logo1, NULL, &logo1_rect);
         }
         
         if (logo2) {
-            SDL_RenderCopy(logo_renderer, logo2, NULL, &logo2_rect);
+            SDL_RenderTexture(logo_renderer, logo2, NULL, &logo2_rect);
         }
         
         // Обновляем экран
@@ -269,7 +270,7 @@ void show_logos(void)
         SDL_Delay(16);
     }
     
-    printf("Logos displayed for %u ms\n", SDL_GetTicks() - start_time);
+    printf("Logos displayed for %u ms\n", (unsigned)(SDL_GetTicks() - start_time));
     
     // Очищаем ресурсы логотипов
     if (logo1) SDL_DestroyTexture(logo1);
@@ -280,17 +281,18 @@ void show_logos(void)
     SDL_DestroyWindow(logo_window);
     
     // Закрываем все контроллеры
-    for (int i = 0; i < SDL_NumJoysticks(); i++) {
-        if (SDL_IsGameController(i)) {
-            SDL_GameControllerClose(SDL_GameControllerFromInstanceID(i));
+    {
+        int npads = 0;
+        SDL_JoystickID *pads = SDL_GetGamepads(&npads);
+        for (int i = 0; i < npads; i++) {
+            SDL_Gamepad *pad = SDL_GetGamepadFromID(pads[i]);
+            if (pad) SDL_CloseGamepad(pad);
         }
+        SDL_free(pads);
     }
     
-    // Завершаем только SDL_image
-    IMG_Quit();
-    
     // Завершаем подсистемы, которые мы инициализировали
-    SDL_QuitSubSystem(SDL_INIT_VIDEO | SDL_INIT_JOYSTICK | SDL_INIT_GAMECONTROLLER);
+    SDL_QuitSubSystem(SDL_INIT_VIDEO | SDL_INIT_JOYSTICK | SDL_INIT_GAMEPAD);
     
     // Важно: небольшая пауза для очистки
     printf("Pausing to let SDL clean up...\n");
@@ -351,7 +353,7 @@ static SDL_Window   *g_splash_win = NULL;
 static SDL_Renderer *g_splash_ren = NULL;
 static SDL_Texture  *g_splash_tex = NULL;
 static int g_splash_w = 0, g_splash_h = 0;   /* window size */
-static int g_tex_w = 0, g_tex_h = 0;          /* splash texture size */
+static float g_tex_w = 0, g_tex_h = 0;        /* splash texture size */
 
 static void splash_draw(double frac)
 {
@@ -362,13 +364,13 @@ static void splash_draw(double frac)
 
     /* Splash image: contain-fit, centered (preserve aspect, no distortion). */
     if (g_splash_tex && g_tex_w > 0 && g_tex_h > 0) {
-        double sx = (double)g_splash_w / g_tex_w;
-        double sy = (double)g_splash_h / g_tex_h;
-        double s  = sx < sy ? sx : sy;
-        int dw = (int)(g_tex_w * s);
-        int dh = (int)(g_tex_h * s);
-        SDL_Rect dst = { (g_splash_w - dw) / 2, (g_splash_h - dh) / 2, dw, dh };
-        SDL_RenderCopy(g_splash_ren, g_splash_tex, NULL, &dst);
+        float sx = g_splash_w / g_tex_w;
+        float sy = g_splash_h / g_tex_h;
+        float s  = sx < sy ? sx : sy;
+        float dw = g_tex_w * s;
+        float dh = g_tex_h * s;
+        SDL_FRect dst = { (g_splash_w - dw) / 2, (g_splash_h - dh) / 2, dw, dh };
+        SDL_RenderTexture(g_splash_ren, g_splash_tex, NULL, &dst);
     }
 
     /* Progress bar near the bottom. */
@@ -379,20 +381,20 @@ static void splash_draw(double frac)
     int bar_y  = g_splash_h - 60;
 
     SDL_SetRenderDrawColor(g_splash_ren, 40, 40, 40, 255);   /* track */
-    SDL_Rect track = { bar_x, bar_y, bar_w, bar_h };
+    SDL_FRect track = { (float)bar_x, (float)bar_y, (float)bar_w, (float)bar_h };
     SDL_RenderFillRect(g_splash_ren, &track);
 
     SDL_SetRenderDrawColor(g_splash_ren, 220, 220, 220, 255); /* fill */
     if (frac >= 0.0) {
         if (frac > 1.0) frac = 1.0;
-        SDL_Rect fill = { bar_x, bar_y, (int)(bar_w * frac), bar_h };
+        SDL_FRect fill = { (float)bar_x, (float)bar_y, (float)(bar_w * frac), (float)bar_h };
         SDL_RenderFillRect(g_splash_ren, &fill);
     } else {
         /* Indeterminate: a segment sliding back and forth (0->1->0 over 2s). */
         int seg = bar_w / 4;
-        Uint32 t = SDL_GetTicks() % 2000;
+        Uint32 t = (Uint32)(SDL_GetTicks() % 2000);
         double p = (t < 1000) ? (t / 1000.0) : (2.0 - t / 1000.0);
-        SDL_Rect fill = { bar_x + (int)((bar_w - seg) * p), bar_y, seg, bar_h };
+        SDL_FRect fill = { (float)(bar_x + (bar_w - seg) * p), (float)bar_y, (float)seg, (float)bar_h };
         SDL_RenderFillRect(g_splash_ren, &fill);
     }
 
@@ -408,19 +410,19 @@ static PyObject* py_splash_start(PyObject* self, PyObject* args)
     if (g_splash_win)
         return PyLong_FromLong(1);            /* already started */
 
-    if (SDL_InitSubSystem(SDL_INIT_VIDEO) < 0) {
+    if (!SDL_InitSubSystem(SDL_INIT_VIDEO)) {
         printf("[splash] video init failed: %s\n", SDL_GetError()); fflush(stdout);
         return PyLong_FromLong(0);
     }
-    IMG_Init(IMG_INIT_PNG);
 
-    g_splash_win = SDL_CreateWindow("Splash", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
-                                    1280, 720, SDL_WINDOW_FULLSCREEN | SDL_WINDOW_SHOWN);
+    /* SDL_WINDOW_OPENGL: the SDL3 Switch backend only brings up EGL for OpenGL windows
+       (without it creation fails with "EGL not initialized"); the renderer is GLES2. */
+    g_splash_win = SDL_CreateWindow("Splash", 1280, 720, SDL_WINDOW_FULLSCREEN | SDL_WINDOW_OPENGL);
     if (!g_splash_win) {
         printf("[splash] window failed: %s\n", SDL_GetError()); fflush(stdout);
         return PyLong_FromLong(0);
     }
-    g_splash_ren = SDL_CreateRenderer(g_splash_win, -1, SDL_RENDERER_ACCELERATED);
+    g_splash_ren = SDL_CreateRenderer(g_splash_win, NULL);
     if (!g_splash_ren) {
         printf("[splash] renderer failed: %s\n", SDL_GetError()); fflush(stdout);
         SDL_DestroyWindow(g_splash_win); g_splash_win = NULL;
@@ -437,10 +439,10 @@ static PyObject* py_splash_start(PyObject* self, PyObject* args)
         g_splash_tex = IMG_LoadTexture(g_splash_ren, path);
     }
     if (g_splash_tex) {
-        SDL_QueryTexture(g_splash_tex, NULL, NULL, &g_tex_w, &g_tex_h);
+        SDL_GetTextureSize(g_splash_tex, &g_tex_w, &g_tex_h);
     } else {
         printf("[splash] no game main_menu.png and no image at %s (%s); showing bar on black\n",
-               path, IMG_GetError());
+               path, SDL_GetError());
         fflush(stdout);
     }
 
@@ -469,7 +471,6 @@ static PyObject* py_splash_end(PyObject* self, PyObject* args)
     if (g_splash_tex) { SDL_DestroyTexture(g_splash_tex); g_splash_tex = NULL; }
     if (g_splash_ren) { SDL_DestroyRenderer(g_splash_ren); g_splash_ren = NULL; }
     if (g_splash_win) { SDL_DestroyWindow(g_splash_win);   g_splash_win = NULL; }
-    IMG_Quit();
     SDL_QuitSubSystem(SDL_INIT_VIDEO);
     svcSleepThread(100000000ULL);             /* 100ms settle, mirrors show_logos */
     printf("[splash] ended\n"); fflush(stdout);
@@ -636,108 +637,16 @@ PyMODINIT_FUNC PyInit__otrhlibnx(void)
 }
 
 
-PyMODINIT_FUNC PyInit_color(void);
-PyMODINIT_FUNC PyInit_controller(void);
-PyMODINIT_FUNC PyInit_display(void);
-PyMODINIT_FUNC PyInit_draw(void);
-PyMODINIT_FUNC PyInit_error(void);
-PyMODINIT_FUNC PyInit_event(void);
-PyMODINIT_FUNC PyInit_font(void);
-PyMODINIT_FUNC PyInit_gfxdraw(void);
-PyMODINIT_FUNC PyInit_image(void);
-PyMODINIT_FUNC PyInit_joystick(void);
-PyMODINIT_FUNC PyInit_key(void);
-PyMODINIT_FUNC PyInit_locals(void);
-PyMODINIT_FUNC PyInit_mouse(void);
-PyMODINIT_FUNC PyInit_power(void);
-PyMODINIT_FUNC PyInit_pygame_time(void);
-PyMODINIT_FUNC PyInit_rect(void);
-PyMODINIT_FUNC PyInit_rwobject(void);
-PyMODINIT_FUNC PyInit_scrap(void);
-PyMODINIT_FUNC PyInit_transform(void);
-PyMODINIT_FUNC PyInit_surface(void);
+/* Init functions of the statically linked Cython modules. renpy_static_modules.h is
+   generated by make_static_modules.py from renpy-source/src/Setup (the module list
+   Ren'Py's setup.py writes), as X(dotted name, init function) entries; each module's
+   PyInit_<leaf> is renamed PyInit_<package>_<leaf> there so leaves can't collide.
+   Expanding it here and in the inittab below keeps both in step with what was built. */
+#include "renpy_static_modules.h"
 
-PyMODINIT_FUNC PyInit_render(void);
-PyMODINIT_FUNC PyInit_mixer(void);
-PyMODINIT_FUNC PyInit_mixer_music(void);
-
-
-PyMODINIT_FUNC PyInit__renpy(void);
-PyMODINIT_FUNC PyInit__renpybidi(void);
-
-PyMODINIT_FUNC PyInit_renpy_audio_filter(void);
-PyMODINIT_FUNC PyInit_renpy_audio_renpysound(void);
-PyMODINIT_FUNC PyInit_renpy_encryption(void);
-
-PyMODINIT_FUNC PyInit_renpy_display_accelerator(void);
-PyMODINIT_FUNC PyInit_renpy_display_matrix(void);
-PyMODINIT_FUNC PyInit_renpy_display_quaternion(void);
-PyMODINIT_FUNC PyInit_renpy_display_render(void);
-
-PyMODINIT_FUNC PyInit_renpy_text_ftfont(void);
-PyMODINIT_FUNC PyInit_renpy_text_textsupport(void);
-PyMODINIT_FUNC PyInit_renpy_text_texwrap(void);
-
-PyMODINIT_FUNC PyInit_renpy_lexersupport(void);
-PyMODINIT_FUNC PyInit_renpy_pydict(void);
-PyMODINIT_FUNC PyInit_renpy_style(void);
-
-PyMODINIT_FUNC PyInit_renpy_styledata_style_activate_functions(void);
-PyMODINIT_FUNC PyInit_renpy_styledata_style_functions(void);
-PyMODINIT_FUNC PyInit_renpy_styledata_style_hover_functions(void);
-PyMODINIT_FUNC PyInit_renpy_styledata_style_idle_functions(void);
-PyMODINIT_FUNC PyInit_renpy_styledata_style_insensitive_functions(void);
-PyMODINIT_FUNC PyInit_renpy_styledata_style_selected_activate_functions(void);
-PyMODINIT_FUNC PyInit_renpy_styledata_style_selected_functions(void);
-PyMODINIT_FUNC PyInit_renpy_styledata_style_selected_hover_functions(void);
-PyMODINIT_FUNC PyInit_renpy_styledata_style_selected_idle_functions(void);
-PyMODINIT_FUNC PyInit_renpy_styledata_style_selected_insensitive_functions(void);
-PyMODINIT_FUNC PyInit_renpy_styledata_styleclass(void);
-PyMODINIT_FUNC PyInit_renpy_styledata_stylesets(void);
-
-PyMODINIT_FUNC PyInit_renpy_gl_gldraw(void);
-PyMODINIT_FUNC PyInit_renpy_gl_glenviron_shader(void);
-PyMODINIT_FUNC PyInit_renpy_gl_glrtt_copy(void);
-PyMODINIT_FUNC PyInit_renpy_gl_glrtt_fbo(void);
-PyMODINIT_FUNC PyInit_renpy_gl_gltexture(void);
-
-PyMODINIT_FUNC PyInit_renpy_gl2_gl2draw(void);
-PyMODINIT_FUNC PyInit_renpy_gl2_gl2mesh(void);
-PyMODINIT_FUNC PyInit_renpy_gl2_gl2mesh2(void);
-PyMODINIT_FUNC PyInit_renpy_gl2_gl2mesh3(void);
-PyMODINIT_FUNC PyInit_renpy_gl2_gl2model(void);
-PyMODINIT_FUNC PyInit_renpy_gl2_gl2polygon(void);
-PyMODINIT_FUNC PyInit_renpy_gl2_gl2shader(void);
-PyMODINIT_FUNC PyInit_renpy_gl2_gl2texture(void);
-
-PyMODINIT_FUNC PyInit_renpy_uguu_gl(void);
-PyMODINIT_FUNC PyInit_renpy_uguu_uguu(void);
-
-/* 8.5.3-specific modules (merged pygame, new cython modules) */
-PyMODINIT_FUNC PyInit_renpy_astsupport(void);
-PyMODINIT_FUNC PyInit_renpy_cslots(void);
-PyMODINIT_FUNC PyInit_renpy_gl2_gl2uniform(void);
-PyMODINIT_FUNC PyInit_renpy_text_bidi(void);
-PyMODINIT_FUNC PyInit_renpy_text_hbfont(void);
-PyMODINIT_FUNC PyInit_renpy_pygame_error(void);
-PyMODINIT_FUNC PyInit_renpy_pygame_color(void);
-PyMODINIT_FUNC PyInit_renpy_pygame_controller(void);
-PyMODINIT_FUNC PyInit_renpy_pygame_rect(void);
-PyMODINIT_FUNC PyInit_renpy_pygame_rwobject(void);
-PyMODINIT_FUNC PyInit_renpy_pygame_surface(void);
-PyMODINIT_FUNC PyInit_renpy_pygame_display(void);
-PyMODINIT_FUNC PyInit_renpy_pygame_event(void);
-PyMODINIT_FUNC PyInit_renpy_pygame_locals(void);
-PyMODINIT_FUNC PyInit_renpy_pygame_key(void);
-PyMODINIT_FUNC PyInit_renpy_pygame_mouse(void);
-PyMODINIT_FUNC PyInit_renpy_pygame_joystick(void);
-PyMODINIT_FUNC PyInit_renpy_pygame_power(void);
-PyMODINIT_FUNC PyInit_renpy_pygame_pygame_time(void);
-PyMODINIT_FUNC PyInit_renpy_pygame_image(void);
-PyMODINIT_FUNC PyInit_renpy_pygame_transform(void);
-PyMODINIT_FUNC PyInit_renpy_pygame_gfxdraw(void);
-PyMODINIT_FUNC PyInit_renpy_pygame_draw(void);
-PyMODINIT_FUNC PyInit_renpy_pygame_scrap(void);
+#define X(name, fn) PyMODINIT_FUNC fn(void);
+RENPY_STATIC_MODULES(X)
+#undef X
 
 
 /* -------------------------------------------------------
@@ -961,33 +870,31 @@ static void on_applet_hook(AppletHookType hook, void *param)
    No-op if romfs:/Contents/splash.png is absent. */
 static void show_splash(void)
 {
-    if (SDL_InitSubSystem(SDL_INIT_VIDEO) < 0) {
+    if (!SDL_InitSubSystem(SDL_INIT_VIDEO)) {
         printf("[splash] SDL video init failed: %s\n", SDL_GetError()); fflush(stdout);
         return;
     }
-    IMG_Init(IMG_INIT_PNG | IMG_INIT_JPG);
 
-    SDL_Window *win = SDL_CreateWindow("Splash",
-        SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, 1920, 1080,
-        SDL_WINDOW_OPENGL | SDL_WINDOW_FULLSCREEN | SDL_WINDOW_SHOWN);
+    SDL_Window *win = SDL_CreateWindow("Splash", 1920, 1080,
+        SDL_WINDOW_OPENGL | SDL_WINDOW_FULLSCREEN);
     if (!win) { printf("[splash] window failed: %s\n", SDL_GetError()); fflush(stdout); return; }
 
-    SDL_Renderer *ren = SDL_CreateRenderer(win, -1, SDL_RENDERER_ACCELERATED);
+    SDL_Renderer *ren = SDL_CreateRenderer(win, NULL);
     if (!ren) { printf("[splash] renderer failed: %s\n", SDL_GetError()); fflush(stdout); SDL_DestroyWindow(win); return; }
 
     SDL_Texture *tex = IMG_LoadTexture(ren, "romfs:/Contents/splash.png");
     if (!tex) {
-        printf("[splash] no splash.png (%s); skipping\n", IMG_GetError()); fflush(stdout);
+        printf("[splash] no splash.png (%s); skipping\n", SDL_GetError()); fflush(stdout);
         SDL_DestroyRenderer(ren); SDL_DestroyWindow(win);
         return;
     }
 
     int sw = 0, sh = 0;
-    SDL_GetRendererOutputSize(ren, &sw, &sh);
-    SDL_Rect dst = {0, 0, sw, sh};
+    SDL_GetCurrentRenderOutputSize(ren, &sw, &sh);
+    SDL_FRect dst = {0, 0, (float)sw, (float)sh};
     SDL_SetRenderDrawColor(ren, 0, 0, 0, 255);
     SDL_RenderClear(ren);
-    SDL_RenderCopy(ren, tex, NULL, &dst);
+    SDL_RenderTexture(ren, tex, NULL, &dst);
     SDL_RenderPresent(ren);
     SDL_DestroyTexture(tex);
     printf("[splash] shown (%dx%d); window left for Ren'Py to adopt\n", sw, sh); fflush(stdout);
@@ -1030,6 +937,7 @@ int main(int argc, char* argv[])
     /* show_splash(); */
 
     printf("[main] video/logos done; configuring Python\n"); fflush(stdout);
+    log_image_support();
     // printf("=== Testing video playback ===\n");
     
     // // Инициализируем видео-плеер
@@ -1194,7 +1102,7 @@ int main(int argc, char* argv[])
 
    
     /* Replaces the deprecated Py_SetProgramName(); set it on the config instead. */
-    status = PyConfig_SetString(&config, &config.program_name, L"RenPy8.5.3");
+    status = PyConfig_SetString(&config, &config.program_name, L"RenPy8.6.2");
     if (PyStatus_Exception(status)) goto exception;
 
 
@@ -1208,73 +1116,10 @@ int main(int argc, char* argv[])
         {"_otrhlibnx", PyInit__otrhlibnx},
         {"_switch_splash", PyInit__switch_splash},
 
-        {"renpy.pygame.error", PyInit_renpy_pygame_error},
-        {"renpy.pygame.color", PyInit_renpy_pygame_color},
-        {"renpy.pygame.controller", PyInit_renpy_pygame_controller},
-        {"renpy.pygame.rect", PyInit_renpy_pygame_rect},
-        {"renpy.pygame.rwobject", PyInit_renpy_pygame_rwobject},
-        {"renpy.pygame.surface", PyInit_renpy_pygame_surface},
-        {"renpy.pygame.display", PyInit_renpy_pygame_display},
-        {"renpy.pygame.event", PyInit_renpy_pygame_event},
-        {"renpy.pygame.locals", PyInit_renpy_pygame_locals},
-        {"renpy.pygame.key", PyInit_renpy_pygame_key},
-        {"renpy.pygame.mouse", PyInit_renpy_pygame_mouse},
-        {"renpy.pygame.joystick", PyInit_renpy_pygame_joystick},
-        {"renpy.pygame.power", PyInit_renpy_pygame_power},
-        {"renpy.pygame.pygame_time", PyInit_renpy_pygame_pygame_time},
-        {"renpy.pygame.image", PyInit_renpy_pygame_image},
-        {"renpy.pygame.transform", PyInit_renpy_pygame_transform},
-        {"renpy.pygame.gfxdraw", PyInit_renpy_pygame_gfxdraw},
-        {"renpy.pygame.draw", PyInit_renpy_pygame_draw},
-        {"renpy.pygame.scrap", PyInit_renpy_pygame_scrap},
-
-        {"_renpy", PyInit__renpy},
-        {"renpy.astsupport", PyInit_renpy_astsupport},
-        {"renpy.cslots", PyInit_renpy_cslots},
-
-        {"renpy.audio.filter", PyInit_renpy_audio_filter},
-        {"renpy.audio.renpysound", PyInit_renpy_audio_renpysound},
-        {"renpy.display.accelerator", PyInit_renpy_display_accelerator},
-        {"renpy.display.matrix", PyInit_renpy_display_matrix},
-        {"renpy.display.quaternion", PyInit_renpy_display_quaternion},
-        {"renpy.display.render", PyInit_renpy_display_render},
-        {"renpy.encryption", PyInit_renpy_encryption},
-
-        {"renpy.text.ftfont", PyInit_renpy_text_ftfont},
-        {"renpy.text.textsupport", PyInit_renpy_text_textsupport},
-        {"renpy.text.texwrap", PyInit_renpy_text_texwrap},
-        {"renpy.text.hbfont", PyInit_renpy_text_hbfont},
-        {"renpy.text.bidi", PyInit_renpy_text_bidi},
-        {"renpy.pydict", PyInit_renpy_pydict},
-        {"renpy.lexersupport", PyInit_renpy_lexersupport},
-        {"renpy.style", PyInit_renpy_style},
-        {"renpy.styledata.style_activate_functions", PyInit_renpy_styledata_style_activate_functions},
-        {"renpy.styledata.style_functions", PyInit_renpy_styledata_style_functions},
-        {"renpy.styledata.style_hover_functions", PyInit_renpy_styledata_style_hover_functions},
-        {"renpy.styledata.style_idle_functions", PyInit_renpy_styledata_style_idle_functions},
-        {"renpy.styledata.style_insensitive_functions", PyInit_renpy_styledata_style_insensitive_functions},
-        {"renpy.styledata.style_selected_activate_functions", PyInit_renpy_styledata_style_selected_activate_functions},
-        {"renpy.styledata.style_selected_functions", PyInit_renpy_styledata_style_selected_functions},
-        {"renpy.styledata.style_selected_hover_functions", PyInit_renpy_styledata_style_selected_hover_functions},
-        {"renpy.styledata.style_selected_idle_functions", PyInit_renpy_styledata_style_selected_idle_functions},
-        {"renpy.styledata.style_selected_insensitive_functions", PyInit_renpy_styledata_style_selected_insensitive_functions},
-        {"renpy.styledata.styleclass", PyInit_renpy_styledata_styleclass},
-        {"renpy.styledata.stylesets", PyInit_renpy_styledata_stylesets},
-
-        /* renpy.gl.* (legacy GL renderer) removed in 8.5.3 — gl2 only */
-
-        {"renpy.gl2.gl2draw", PyInit_renpy_gl2_gl2draw},
-        {"renpy.gl2.gl2mesh", PyInit_renpy_gl2_gl2mesh},
-        {"renpy.gl2.gl2mesh2", PyInit_renpy_gl2_gl2mesh2},
-        {"renpy.gl2.gl2mesh3", PyInit_renpy_gl2_gl2mesh3},
-        {"renpy.gl2.gl2model", PyInit_renpy_gl2_gl2model},
-        {"renpy.gl2.gl2polygon", PyInit_renpy_gl2_gl2polygon},
-        {"renpy.gl2.gl2shader", PyInit_renpy_gl2_gl2shader},
-        {"renpy.gl2.gl2texture", PyInit_renpy_gl2_gl2texture},
-        {"renpy.gl2.gl2uniform", PyInit_renpy_gl2_gl2uniform},
-
-        {"renpy.uguu.gl", PyInit_renpy_uguu_gl},
-        {"renpy.uguu.uguu", PyInit_renpy_uguu_uguu},
+        /* Ren'Py's Cython modules (see renpy_static_modules.h above). */
+#define X(name, fn) {name, fn},
+        RENPY_STATIC_MODULES(X)
+#undef X
 
         {NULL, NULL}
     };
@@ -1308,7 +1153,7 @@ int main(int argc, char* argv[])
     printf("[main] Python initialized OK\n"); fflush(stdout);
 
 
-    /* 8.5.3: pygame_sdl2 is merged into renpy.pygame; renpy.py imports what it needs. */
+    /* pygame_sdl2 is merged into renpy.pygame (since 8.5); renpy.py imports what it needs. */
 
 
     int python_result;

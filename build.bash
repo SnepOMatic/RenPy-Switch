@@ -1,6 +1,8 @@
 set -e
 
 export DEVKITPRO=/opt/devkitpro
+# Ren'Py version being built: must match renpy-source and the SDK in renpy_sdk/.
+RENPY_VER="${RENPY_VER:-8.6.2}"
 
 # Wipe the derived source/header trees before repopulating. A previous build that
 # was interrupted (OOM, Ctrl-C, WSL shutdown) can leave correctly-SIZED but
@@ -9,34 +11,35 @@ export DEVKITPRO=/opt/devkitpro
 # SKIPS re-copying it, so the zeroed header (e.g. pyfreetype.h, renpygl.h) silently
 # poisons every subsequent build (FT_ERRORS_H / GLuint undefined, etc.). Starting
 # from empty guarantees the copies below are always real.
-rm -rf source/module include/module
-mkdir -p source/module include/module
+rm -rf source/module include/module include/gen
+mkdir -p source/module include/module include/gen
 
-# --- Cythonize Ren'Py 8.5.3 via the root setup.py -> renpy-source/tmp/gen3-static/*.c ---
-# build_ext may fail to LINK against host libs, but it still generates the .c we need.
-echo "Cythonizing Ren'Py 8.5.3..."
+# --- Cythonize Ren'Py via its setup.py -> renpy-source/tmp/gen/** ---
+# `setup.py generate` (Ren'Py 8.6+) only runs Cython and writes src/Setup (the module
+# list); it never compiles or touches host libraries, so no host SDL3 is needed.
+# RENPY_NO_ASSIMP leaves out the assimp module (no libassimp on the Switch).
+echo "Cythonizing Ren'Py $RENPY_VER..."
 pushd renpy-source
-RENPY_DEPS_INSTALL=/usr/lib/x86_64-linux-gnu:/usr:/usr/local RENPY_STATIC=1 RENPY_NO_ASSIMP=1 python3.13 setup.py build_ext --inplace -j"$(nproc)" || true
+RENPY_NO_ASSIMP=1 python3.13 setup.py generate
 popd
 
-
-
-GEN=renpy-source/tmp/gen3-static
-
 # --- Gather C sources into a flat source/module/ (CMake globs these) ---
-cp "$GEN"/*.c source/module/                          # cython-generated modules
+# Cython modules: renamed for static linking (unique PyInit_*, full module names),
+# plus include/gen/renpy_static_modules.h, the module list main.c registers.
+python3.13 make_static_modules.py renpy-source source/module include/gen
 cp renpy-source/src/*.c source/module/                # hand-written C (core, ffmedia, ftsupport, ...)
 cp renpy-source/src/*.cc source/module/ 2>/dev/null || true   # assimpio.cc (C++)
 cp renpy-source/src/pygame/*.c source/module/         # alphablit, write_jpeg/png, rotozoom, gfxprimitives
 cp renpy-source/src/tinyfiledialogs/*.c source/module/
 cp renpy-source/src/libhydrogen/hydrogen.c source/module/
 rm -f source/module/live2dcsm.c                       # Live2D/Cubism: not built (no CUBISM SDK)
-rm -f source/module/assimpio.cc source/module/renpy.gl2.assimp.c   # assimp 3D model loader: no libassimp on Switch
+rm -f source/module/assimpio.c source/module/assimpio.cc source/module/renpy.gl2.assimp.c   # assimp 3D model loader: no libassimp on Switch
 rm -f source/module/tinyfiledialogs.c source/module/renpy.tfd.c    # native file dialogs (termios): not on Switch
 rm -f source/module/hydrogen.c     # libhydrogen built via renpy.encryption (unity build) — avoid duplicate symbols
 
 # --- Gather headers into a flat include/module/ ---
-cp "$GEN"/*.h include/module/ 2>/dev/null || true
+# (Cython's generated headers went to include/gen/ above, keeping their paths, since
+#  the C sources include them as <renpy/pygame/surface_api.h>.)
 rsync -am --include='*/' --include='*.h' --exclude='*' renpy-source/src/ include/module/
 rsync -am --include='*/' --include='*.h' --exclude='*' renpy-source/renpy/ include/module/
 find include/module -mindepth 2 -name '*.h' -exec mv -n -t include/module {} + 2>/dev/null || true
@@ -52,6 +55,12 @@ cp sources/switch_stubs.c source/module/switch_stubs.c   # ENOSYS stubs for libc
 
 echo "== source/module contents =="
 ls source/module
+
+# Local dependency builds the loader links (each a no-op once built): FreeType with
+# WOFF2 (Ren'Py 8.6's fonts) and SDL3_image. Run before switchvars.sh, whose
+# CC/CFLAGS would leak into their CMake configures.
+[ -f deps/freetype/libs.cmake ] || bash build_freetype_switch.sh
+[ -f deps/sdl3_image/lib/libSDL3_image.a ] || bash build_sdl3_image_switch.sh
 
 source /opt/devkitpro/switchvars.sh
 
@@ -122,68 +131,11 @@ fi
 [ -f sources/splash.png ] && cp sources/splash.png ./raw/switch/romfs/Contents/splash.png || true
 
 # --- lib.zip = FULL CPython 3.13 stdlib + Ren'Py python package ---
-# PyNX's python.zip ships only a subset of the stdlib (it omits packages like re/),
-# so we package the complete Lib tree that libpython3.13.a was built from instead.
-FULLLIB="${FULLLIB:-../PyNX_python3.13.0_horizonOS_switch/python_build/Python-3.13.14/Lib}"
-rm -rf ./raw/lib
-mkdir -p ./raw/lib
-rsync -a \
-    --exclude 'test' --exclude 'tests' --exclude '__pycache__' \
-    --exclude 'idlelib' --exclude 'tkinter' --exclude 'turtledemo' \
-    --exclude 'lib2to3' --exclude 'ensurepip' --exclude 'site-packages' \
-    "$FULLLIB"/ ./raw/lib/                            # full 3.13 stdlib (.py)
-cp -r ./renpy_clear/renpy ./raw/lib/renpy            # Ren'Py python package
-rm -rf ./raw/lib/renpy/common                         # common ships unpacked in Contents/renpy
-# Third-party pure-Python deps Ren'Py needs (e.g. ecdsa for renpy.savetoken). The SDK
-# ships these only as 3.12 .pyc, which our 3.13 interpreter can't load, so fetch the
-# SOURCE with pip (--no-compile keeps it .py; pulls in six etc.).
-python3 -m pip install --target ./raw/lib --no-compile --upgrade ecdsa || \
-    pip3 install --target ./raw/lib --no-compile --upgrade ecdsa
-rm -rf ./raw/lib/*.dist-info ./raw/lib/bin             # strip pip metadata/scripts
-# Switch: _socket has no gethostname() (no hostname concept), so games doing
-# `from socket import gethostname` crash. Append a guarded stub to socket.py.
-if [ -f ./raw/lib/socket.py ] && ! grep -q RENPY_SWITCH_GETHOSTNAME ./raw/lib/socket.py; then
-cat >> ./raw/lib/socket.py <<'PYEOF'
-
-# RENPY_SWITCH_GETHOSTNAME: Horizon _socket omits gethostname(); provide a stub.
-try:
-    gethostname
-except NameError:
-    def gethostname():
-        return "switch"
-PYEOF
-fi
-# Switch runs Python 3.13, where random.randrange() rejects non-integer (float) args;
-# many older Ren'Py games pass floats. Append a leniency shim to random.py (idempotent).
-if [ -f ./raw/lib/random.py ] && ! grep -q RENPY_SWITCH_RANDRANGE ./raw/lib/random.py; then
-cat >> ./raw/lib/random.py <<'PYEOF'
-
-# RENPY_SWITCH_RANDRANGE: coerce non-integer randrange() args to int (pre-3.11 behaviour).
-try:
-    _rr_orig_switch = Random.randrange
-    def _rr_switch(self, start, stop=None, step=_ONE, _orig=_rr_orig_switch):
-        if not isinstance(start, int):
-            start = int(start)
-        if stop is not None and not isinstance(stop, int):
-            stop = int(stop)
-        if step is not _ONE and not isinstance(step, int):
-            step = int(step)
-        return _orig(self, start, stop, step)
-    Random.randrange = _rr_switch
-    randrange = _inst.randrange
-    randint = _inst.randint
-except Exception:
-    pass
-PYEOF
-fi
-# Pre-compile .py -> .pyc (sourceless) so the device loads bytecode without re-parsing
-# every module each boot. Any 3.13.x emits magic-compatible .pyc for the device 3.13.14.
-# Delete a .py only once its .pyc exists (failed compiles keep their source).
-python3.13 -m compileall -b -q -j0 ./raw/lib || true
-find ./raw/lib -name '*.py' | while read -r f; do [ -f "${f%.py}.pyc" ] && rm -f "$f"; done
-# STORED (no compression) so zipimport needs no zlib during interpreter init.
-( cd ./raw/lib && 7z a -tzip -mx0 ../switch/romfs/Contents/lib.zip ./* >/dev/null )
-rm -rf ./raw/lib
+# Built by repack_lib.sh, the same script the quick 'renpy' rebuild uses, so a full
+# build and an incremental one ship the same lib.zip: the full stdlib, the patched
+# renpy package, vendored ecdsa, and the Switch stand-ins (ssl without _ssl, an
+# offline requests, socket.gethostname, lenient random.randrange).
+bash repack_lib.sh
 
 echo "== packaged homebrew layout (raw/switch) =="
 find ./raw/switch -maxdepth 3 | sort
@@ -198,7 +150,7 @@ if [ "$SKIP_GAME" = 1 ]; then
     LOADER_TITLE="${TITLE:-RenPy Loader}"
     LOADER_AUTHOR="${AUTHOR:-RenpySwitch}"
     LOADER_ICON="${ICON:-../PyNX_python3.13.0_horizonOS_switch/icon.jpg}"
-    $DEVKITPRO/tools/bin/nacptool --create "$LOADER_TITLE" "$LOADER_AUTHOR" "8.5.3" ./raw/app.nacp
+    $DEVKITPRO/tools/bin/nacptool --create "$LOADER_TITLE" "$LOADER_AUTHOR" "$RENPY_VER" ./raw/app.nacp
     LOADER_NRO_ICON=""; [ -f "$LOADER_ICON" ] && LOADER_NRO_ICON="--icon=$LOADER_ICON"
     $DEVKITPRO/tools/bin/elf2nro ./build/renpy-switch.elf ./raw/loader.nro \
         --nacp=./raw/app.nacp $LOADER_NRO_ICON --romfsdir=./raw/switch/romfs
@@ -208,7 +160,7 @@ else
     TITLE="${TITLE:-The Question}"
     AUTHOR="${AUTHOR:-RenpySwitch}"
     ICON="${ICON:-../PyNX_python3.13.0_horizonOS_switch/icon.jpg}"
-    $DEVKITPRO/tools/bin/nacptool --create "$TITLE" "$AUTHOR" "8.5.3" ./raw/app.nacp
+    $DEVKITPRO/tools/bin/nacptool --create "$TITLE" "$AUTHOR" "$RENPY_VER" ./raw/app.nacp
     NRO_ICON=""; [ -f "$ICON" ] && NRO_ICON="--icon=$ICON"
     $DEVKITPRO/tools/bin/elf2nro ./build/renpy-switch.elf ./raw/the_question.nro \
         --nacp=./raw/app.nacp $NRO_ICON --romfsdir=./raw/switch/romfs

@@ -79,6 +79,100 @@ except Exception:
 PYEOF
 fi
 
+# Switch: many games `import requests` for optional online features (analytics, update
+# checks, etc.). There's no HTTP stack bundled and these don't
+# work on-device anyway, so ship a tiny OFFLINE stub: `import requests` succeeds and every
+# call returns a failed/offline Response instead of crashing the game at init with
+# ModuleNotFoundError. (raw/lib is rebuilt each run, so this is always (re)created.)
+if [ ! -f raw/lib/requests/__init__.py ]; then
+  mkdir -p raw/lib/requests
+cat > raw/lib/requests/exceptions.py <<'PYEOF'
+# Minimal 'requests.exceptions' for the Switch offline stub.
+class RequestException(Exception): pass
+class ConnectionError(RequestException): pass
+class Timeout(RequestException): pass
+class ConnectTimeout(ConnectionError, Timeout): pass
+class ReadTimeout(Timeout): pass
+class HTTPError(RequestException): pass
+class TooManyRedirects(RequestException): pass
+class URLRequired(RequestException): pass
+class MissingSchema(RequestException, ValueError): pass
+class InvalidSchema(RequestException, ValueError): pass
+class InvalidURL(RequestException, ValueError): pass
+class SSLError(ConnectionError): pass
+class ProxyError(ConnectionError): pass
+class RetryError(RequestException): pass
+class ChunkedEncodingError(RequestException): pass
+PYEOF
+cat > raw/lib/requests/__init__.py <<'PYEOF'
+# RENPY_SWITCH_REQUESTS_STUB: minimal offline stand-in for the 'requests' library so
+# games that import it for online features don't die at init on the Switch. Every call
+# returns a failed Response (ok=False, status 0); .json() is {}; raise_for_status raises.
+from . import exceptions
+from .exceptions import (RequestException, ConnectionError, Timeout, HTTPError,
+                         TooManyRedirects, URLRequired)
+
+__version__ = "0.0.0+switch-stub"
+
+class Response(object):
+    def __init__(self, url=""):
+        self.url = url; self.status_code = 0
+        self.reason = "offline (requests stub)"; self.headers = {}
+        self.content = b""; self.text = ""; self.encoding = "utf-8"
+        self.cookies = {}; self.ok = False; self.elapsed = 0; self.history = []
+    def json(self, **k): return {}
+    def raise_for_status(self): raise HTTPError(self.reason)
+    def iter_content(self, *a, **k): return iter(())
+    def iter_lines(self, *a, **k): return iter(())
+    def close(self): pass
+    def __bool__(self): return False
+    def __iter__(self): return iter(())
+    def __enter__(self): return self
+    def __exit__(self, *a): return False
+
+def request(method=None, url="", **k): return Response(url)
+def get(url="", **k): return Response(url)
+def post(url="", **k): return Response(url)
+def put(url="", **k): return Response(url)
+def patch(url="", **k): return Response(url)
+def delete(url="", **k): return Response(url)
+def head(url="", **k): return Response(url)
+def options(url="", **k): return Response(url)
+
+class Session(object):
+    def __init__(self):
+        self.headers = {}; self.params = {}; self.cookies = {}; self.auth = None
+    def request(self, method=None, url="", **k): return Response(url)
+    def get(self, url="", **k): return Response(url)
+    def post(self, url="", **k): return Response(url)
+    def put(self, url="", **k): return Response(url)
+    def patch(self, url="", **k): return Response(url)
+    def delete(self, url="", **k): return Response(url)
+    def head(self, url="", **k): return Response(url)
+    def options(self, url="", **k): return Response(url)
+    def mount(self, *a, **k): pass
+    def close(self): pass
+    def __enter__(self): return self
+    def __exit__(self, *a): return False
+
+def session(): return Session()
+PYEOF
+  echo "  (added offline 'requests' stub)"
+fi
+
+# (os.sysconf for Horizon is installed at startup in renpy.py: os is a frozen module
+# in CPython 3.13, so patching lib/os.py here would have no effect.)
+
+# Switch CPython has no _ssl (no OpenSSL): the stdlib ssl.py dies at import, taking
+# down games whose bundled libraries import ssl at load (socketio/engineio for Lovense,
+# websocket clients, ...). Install a stand-in that imports cleanly and raises SSLError
+# only when TLS is used; it defers to the real module (kept as _ssl_real) if _ssl exists.
+if [ -f raw/lib/ssl.py ] && [ ! -f raw/lib/_ssl_real.py ]; then
+  mv raw/lib/ssl.py raw/lib/_ssl_real.py
+  cp sources/switch_ssl.py raw/lib/ssl.py
+  echo "  (installed ssl stand-in; stdlib ssl kept as _ssl_real)"
+fi
+
 # Pre-compile .py -> .pyc (sourceless) so the on-device interpreter loads bytecode
 # directly instead of re-parsing every module each boot. Any CPython 3.13.x emits
 # magic-compatible bytecode for the device's 3.13.14 (magic is frozen per minor).

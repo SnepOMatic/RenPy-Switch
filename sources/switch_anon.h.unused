@@ -1,0 +1,84 @@
+/* switch_anon.h -- name games in logs by a stable token instead of their title.
+
+   Token: "game-" + FNV-1a 32 (hex) of the file's base name, plus its extension
+   (<= 4 alphanumerics), e.g. sdmc:/renpy_alt/game-5c0a4007.apk. The same rule is
+   used by the game picker, the Ren'Py loader (C and renpy.loader.switch_anon_*)
+   and the Godot runtime, so one game has one token in every log.
+
+   Shared copy: engine-picker/switch_anon.h and RenpySwitch/sources/switch_anon.h
+   are identical; keep them in sync. */
+#ifndef SWITCH_ANON_H
+#define SWITCH_ANON_H
+
+#include <ctype.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+
+static inline uint32_t switch_anon_hash(const char *s, size_t n) {
+    uint32_t h = 0x811c9dc5u;
+    for (size_t i = 0; i < n; i++) {
+        h ^= (uint8_t)s[i];
+        h *= 0x01000193u;
+    }
+    return h;
+}
+
+/* "game-xxxxxxxx" for any text (e.g. a folder or a game's display name). */
+static inline void switch_anon_token(const char *text, size_t n, char *out, size_t outsz) {
+    snprintf(out, outsz, "game-%08x", (unsigned)switch_anon_hash(text, n));
+}
+
+/* Token for a file name ("x/y/Name 1.0.apk" -> "game-xxxxxxxx.apk"). */
+static inline void switch_anon_name(const char *name, char *out, size_t outsz) {
+    size_t len = strlen(name);
+    while (len > 0 && (name[len - 1] == '/' || name[len - 1] == '\\')) len--;
+    size_t b = len;
+    while (b > 0 && name[b - 1] != '/' && name[b - 1] != '\\') b--;
+    const char *base = name + b;
+    size_t blen = len - b;
+    const char *ext = NULL;
+    size_t elen = 0;
+    for (size_t i = blen; i > 0; i--) {
+        if (base[i - 1] == '.') {
+            if (i - 1 > 0 && blen - i >= 1 && blen - i <= 4) {
+                ext = base + i;
+                elen = blen - i;
+                for (size_t k = 0; k < elen; k++)
+                    if (!isalnum((unsigned char)ext[k])) { ext = NULL; break; }
+            }
+            break;
+        }
+    }
+    char tok[24];
+    switch_anon_token(base, blen, tok, sizeof tok);
+    if (ext) snprintf(out, outsz, "%s.%.*s", tok, (int)elen, ext);
+    else snprintf(out, outsz, "%s", tok);
+}
+
+/* A path with its file name tokenised; the folders (sdmc:/renpy_alt/...) are kept. */
+static inline void switch_anon_path(const char *path, char *out, size_t outsz) {
+    size_t len = strlen(path);
+    while (len > 0 && (path[len - 1] == '/' || path[len - 1] == '\\')) len--;
+    size_t b = len;
+    while (b > 0 && path[b - 1] != '/' && path[b - 1] != '\\') b--;
+    char name[24 + 8];
+    switch_anon_name(path, name, sizeof name);
+    snprintf(out, outsz, "%.*s%s", (int)b, path, name);
+}
+
+/* A game root inside an archive: generic ones (assets/..., game/) are kept, else
+   the top folder (usually the title, "Title-1.0-pc/game/") becomes a token. */
+static inline void switch_anon_root(const char *root, char *out, size_t outsz) {
+    if (!root[0] || strncmp(root, "assets/", 7) == 0 || strcmp(root, "game/") == 0 || strcmp(root, "game") == 0) {
+        snprintf(out, outsz, "%s", root);
+        return;
+    }
+    const char *slash = strchr(root, '/');
+    size_t top = slash ? (size_t)(slash - root) : strlen(root);
+    char tok[24];
+    switch_anon_token(root, top, tok, sizeof tok);
+    snprintf(out, outsz, "%s%s", tok, slash ? slash : "");
+}
+
+#endif

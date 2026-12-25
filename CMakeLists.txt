@@ -18,7 +18,7 @@ project(renpy-switch C CXX)
 
 set(SWITCH_APP_NAME "Ren'Py")
 set(SWITCH_AUTHOR   "SnepOMatic")
-set(SWITCH_VERSION  "8.5.3")
+set(SWITCH_VERSION  "8.6.2")
 
 # ------------------------------------------------------------------------------
 # Build type
@@ -35,6 +35,9 @@ add_compile_definitions(
     Py_NO_ENABLE_SHARED
     _GNU_SOURCE
     SSIZE_MAX=__LONG_MAX__
+    # main.c owns main(); keep SDL_main.h (if anything includes it) from renaming it.
+    # Ren'Py's setup.py sets this for renpy.pygame.display too.
+    SDL_MAIN_HANDLED
 )
 
 
@@ -189,49 +192,30 @@ set(pkgcfg_lib_LIBAVFORMAT_m /opt/devkitpro/devkitA64/aarch64-none-elf/lib/libm.
 set(pkgcfg_lib_LIBAVUTIL_m /opt/devkitpro/devkitA64/aarch64-none-elf/lib/libm.a)
 set(pkgcfg_lib_LIBSWRESAMPLE_m /opt/devkitpro/devkitA64/aarch64-none-elf/lib/libm.a)
 set(pkgcfg_lib_LIBSWSCALE_m /opt/devkitpro/devkitA64/aarch64-none-elf/lib/libm.a)
-set(pkgcfg_lib_SDL2_IMAGE_m /opt/devkitpro/devkitA64/aarch64-none-elf/lib/libm.a)
-set(pkgcfg_lib_SDL2_MIXER_m /opt/devkitpro/devkitA64/aarch64-none-elf/lib/libm.a)
-set(pkgcfg_lib_SDL2_TTF_m /opt/devkitpro/devkitA64/aarch64-none-elf/lib/libm.a)
-set(pkgcfg_lib_SDL2_EGL /opt/devkitpro/portlibs/switch/lib/libEGL.a)
-set(pkgcfg_lib_SDL2_GFX_EGL /opt/devkitpro/portlibs/switch/lib/libEGL.a)
-set(pkgcfg_lib_SDL2_IMAGE_EGL /opt/devkitpro/portlibs/switch/lib/libEGL.a)
-set(pkgcfg_lib_SDL2_MIXER_EGL /opt/devkitpro/portlibs/switch/lib/libEGL.a)
-set(pkgcfg_lib_SDL2_TTF_EGL /opt/devkitpro/portlibs/switch/lib/libEGL.a)
 set(pkgcfg_lib_LIBDRM_NOUVEAU_drm_nouveau /opt/devkitpro/portlibs/switch/lib/libdrm_nouveau.a)
-set(pkgcfg_lib_SDL2_GFX_drm_nouveau /opt/devkitpro/portlibs/switch/lib/libdrm_nouveau.a)
-set(pkgcfg_lib_SDL2_IMAGE_drm_nouveau /opt/devkitpro/portlibs/switch/lib/libdrm_nouveau.a)
-set(pkgcfg_lib_SDL2_MIXER_drm_nouveau /opt/devkitpro/portlibs/switch/lib/libdrm_nouveau.a)
-set(pkgcfg_lib_SDL2_TTF_drm_nouveau /opt/devkitpro/portlibs/switch/lib/libdrm_nouveau.a)
-set(pkgcfg_lib_SDL2_drm_nouveau /opt/devkitpro/portlibs/switch/lib/libdrm_nouveau.a)
-set(pkgcfg_lib_SDL2_GFX_SDL2 /opt/devkitpro/portlibs/switch/lib/libSDL2.a)
-set(pkgcfg_lib_SDL2_IMAGE_SDL2 /opt/devkitpro/portlibs/switch/lib/libSDL2.a)
-set(pkgcfg_lib_SDL2_MIXER_SDL2 /opt/devkitpro/portlibs/switch/lib/libSDL2.a)
-set(pkgcfg_lib_SDL2_SDL2 /opt/devkitpro/portlibs/switch/lib/libSDL2.a)
-set(pkgcfg_lib_SDL2_TTF_SDL2 /opt/devkitpro/portlibs/switch/lib/libSDL2.a)
-set(pkgcfg_lib_SDL2_IMAGE_z /opt/devkitpro/portlibs/switch/lib/libz.a)
-set(pkgcfg_lib_SDL2_TTF_z /opt/devkitpro/portlibs/switch/lib/libz.a)
-set(pkgcfg_lib_SDL2_GFX_glapi /opt/devkitpro/portlibs/switch/lib/libglapi.a)
-set(pkgcfg_lib_SDL2_IMAGE_glapi /opt/devkitpro/portlibs/switch/lib/libglapi.a)
-set(pkgcfg_lib_SDL2_MIXER_glapi /opt/devkitpro/portlibs/switch/lib/libglapi.a)
-set(pkgcfg_lib_SDL2_TTF_glapi /opt/devkitpro/portlibs/switch/lib/libglapi.a)
-set(pkgcfg_lib_SDL2_glapi /opt/devkitpro/portlibs/switch/lib/libglapi.a)
-set(pkgcfg_lib_SDL2_IMAGE_SDL2_image /opt/devkitpro/portlibs/switch/lib/libSDL2_image.a)
-set(pkgcfg_lib_SDL2_GFX_SDL2_gfx /opt/devkitpro/portlibs/switch/lib/libSDL2_gfx.a)
-set(pkgcfg_lib_SDL2_IMAGE_jpeg /opt/devkitpro/portlibs/switch/lib/libjpeg.a)
-set(pkgcfg_lib_SDL2_IMAGE_png16 /opt/devkitpro/portlibs/switch/lib/libpng16.a)
-set(pkgcfg_lib_SDL2_IMAGE_webp /opt/devkitpro/portlibs/switch/lib/libwebp.a)
-set(pkgcfg_lib_SDL2_MIXER_SDL2_mixer /opt/devkitpro/portlibs/switch/lib/libSDL2_mixer.a)
-set(pkgcfg_lib_SDL2_MIXER_modplug /opt/devkitpro/portlibs/switch/lib/libmodplug.a)
-set(pkgcfg_lib_SDL2_MIXER_mpg123 /opt/devkitpro/portlibs/switch/lib/libmpg123.a)
-set(pkgcfg_lib_SDL2_MIXER_ogg /opt/devkitpro/portlibs/switch/lib/libogg.a)
-set(pkgcfg_lib_SDL2_MIXER_opus /opt/devkitpro/portlibs/switch/lib/libopus.a)
-set(pkgcfg_lib_SDL2_MIXER_opusfile /opt/devkitpro/portlibs/switch/lib/libopusfile.a)
-set(pkgcfg_lib_SDL2_MIXER_stdc++ /opt/devkitpro/devkitA64/aarch64-none-elf/lib/pic/libstdc++.a)
-set(pkgcfg_lib_SDL2_MIXER_vorbisidec /opt/devkitpro/portlibs/switch/lib/libvorbisidec.a)
-set(pkgcfg_lib_SDL2_TTF_SDL2_ttf /opt/devkitpro/portlibs/switch/lib/libSDL2_ttf.a)
-set(pkgcfg_lib_SDL2_TTF_bz2 /opt/devkitpro/portlibs/switch/lib/libbz2.a)
-set(pkgcfg_lib_SDL2_TTF_freetype /opt/devkitpro/portlibs/switch/lib/libfreetype.a)
-set(pkgcfg_lib_SDL2_TTF_png16 /opt/devkitpro/portlibs/switch/lib/libpng16.a)
+
+# ---- SDL3 + SDL3_image (Ren'Py 8.6 runs on SDL3) ---------------------------------------
+# SDL3: the Switch fork (../../SDL3, build-switch.sh), installed into portlibs.
+# SDL3_image: built by build_sdl3_image_switch.sh into deps/sdl3_image (project-local,
+# like the old AVIF SDL2_image). Both install CMake package configs whose static targets
+# carry their own dependency lists (EGL/glapi/drm_nouveau/nx; webp/avif/dav1d/png/...),
+# so CMake orders the archives correctly without hand-written link lines.
+find_package(SDL3 CONFIG REQUIRED)
+set(SWITCH_SDL3_IMAGE_PREFIX "${CMAKE_SOURCE_DIR}/deps/sdl3_image" CACHE PATH
+    "Prefix of the locally built SDL3_image (see build_sdl3_image_switch.sh)")
+# Point at the config directories directly: the Switch toolchain only searches for
+# packages under portlibs, and deps/ is outside it. libavif's config is the small one
+# build_sdl3_image_switch.sh writes (devkitPro's libavif has only pkg-config).
+set(SDL3_image_DIR "${SWITCH_SDL3_IMAGE_PREFIX}/lib/cmake/SDL3_image")
+# libavif_DIR and the webp library paths (devkitPro's libwebp lacks demux/mux, so the
+# script may have built them locally), as the script recorded them.
+include("${SWITCH_SDL3_IMAGE_PREFIX}/lib/cmake/switch-sdl3-image-hints.cmake" OPTIONAL)
+find_package(SDL3_image CONFIG)
+if(NOT SDL3_image_FOUND)
+    message(FATAL_ERROR "SDL3_image not found in ${SWITCH_SDL3_IMAGE_PREFIX}. "
+                        "Run build_sdl3_image_switch.sh first.")
+endif()
+message(STATUS "SDL3 ${SDL3_VERSION}, SDL3_image ${SDL3_image_VERSION} (${SWITCH_SDL3_IMAGE_PREFIX})")
 
 pkg_check_modules(EGL REQUIRED IMPORTED_TARGET egl)
 pkg_check_modules(FREETYPE2 REQUIRED IMPORTED_TARGET freetype2)
@@ -244,11 +228,24 @@ pkg_check_modules(LIBAVUTIL REQUIRED IMPORTED_TARGET libavutil)
 pkg_check_modules(LIBDRM_NOUVEAU REQUIRED IMPORTED_TARGET libdrm_nouveau)
 pkg_check_modules(LIBSWRESAMPLE REQUIRED IMPORTED_TARGET libswresample)
 pkg_check_modules(LIBSWSCALE REQUIRED IMPORTED_TARGET libswscale)
-pkg_check_modules(SDL2 REQUIRED IMPORTED_TARGET sdl2)
-pkg_check_modules(SDL2_GFX REQUIRED IMPORTED_TARGET SDL2_gfx)
-pkg_check_modules(SDL2_IMAGE REQUIRED IMPORTED_TARGET SDL2_image)
-pkg_check_modules(SDL2_MIXER REQUIRED IMPORTED_TARGET SDL2_mixer)
-pkg_check_modules(SDL2_TTF REQUIRED IMPORTED_TARGET SDL2_ttf)
+# FreeType with WOFF2 (Brotli), from build_freetype_switch.sh: Ren'Py 8.6's built-in
+# fonts are WOFF2 and devkitPro's freetype can't read them. Falls back to the portlib
+# (no WOFF2: text using those fonts fails) if deps/freetype hasn't been built.
+set(SWITCH_FREETYPE_PREFIX "${CMAKE_SOURCE_DIR}/deps/freetype" CACHE PATH
+    "Prefix of the locally built FreeType (see build_freetype_switch.sh)")
+if(EXISTS "${SWITCH_FREETYPE_PREFIX}/libs.cmake")
+    include("${SWITCH_FREETYPE_PREFIX}/libs.cmake")
+    set(SWITCH_FREETYPE_INCLUDE "${SWITCH_FREETYPE_PREFIX}/include/freetype2")
+    message(STATUS "FreeType: local WOFF2-capable build in ${SWITCH_FREETYPE_PREFIX}")
+else()
+    set(SWITCH_FREETYPE_LIBS PkgConfig::FREETYPE2)
+    set(SWITCH_FREETYPE_INCLUDE "")
+    message(WARNING "FreeType: deps/freetype not built; using the portlib, which can't "
+                    "read WOFF2 (Ren'Py 8.6's built-in fonts). Run build_freetype_switch.sh.")
+endif()
+
+# harfbuzz: Ren'Py's ftfont/hbfont. (With SDL2 it came in through SDL2_ttf.)
+pkg_check_modules(HARFBUZZ REQUIRED IMPORTED_TARGET harfbuzz)
 pkg_check_modules(ZLIB REQUIRED IMPORTED_TARGET zlib)
 
 # ---- FIX: pkg-config uses $(DEVKITPRO) which CMake cannot expand ----
@@ -271,7 +268,7 @@ endif()
 # ------------------------------------------------------------------------------
 # Executable
 # ------------------------------------------------------------------------------
-# 8.5.3: glob the gathered sources (overrides the stale hardcoded SOURCES list above).
+# Glob the gathered sources (overrides the stale hardcoded SOURCES list above).
 file(GLOB SOURCES
     ${CMAKE_SOURCE_DIR}/source/main.c
     ${CMAKE_SOURCE_DIR}/source/video_player.c
@@ -287,26 +284,32 @@ set_target_properties(renpy-switch PROPERTIES
     LINKER_LANGUAGE CXX
 )
 
-# 8.5.3 layout: flat include/module + libhydrogen subdirs + portlibs headers.
+# Layout: flat include/module + libhydrogen subdirs + portlibs headers.
 list(APPEND INCLUDES
+    # Cython's generated headers, at their paths (<renpy/pygame/surface_api.h>), and
+    # renpy_static_modules.h; written by make_static_modules.py.
+    include/gen
     ${DEVKITPRO}/portlibs/switch/include/harfbuzz
     ${DEVKITPRO}/portlibs/switch/include/freetype2
-    ${DEVKITPRO}/portlibs/switch/include/SDL2
     include/module/libhydrogen
     include/module/libhydrogen/impl
     include/module/libhydrogen/impl/random
     source/module
-    # original 8.5.3 source trees, so path-qualified includes ("pygame/x.h",
+    # original source trees, so path-qualified includes ("pygame/x.h",
     # "renpy/x.h", cython *_api.h) resolve against the real structure
     ${CMAKE_SOURCE_DIR}/renpy-source/src
     ${CMAKE_SOURCE_DIR}/renpy-source/src/libhydrogen
     ${CMAKE_SOURCE_DIR}/renpy-source/src/libhydrogen/impl
     ${CMAKE_SOURCE_DIR}/renpy-source/src/libhydrogen/impl/random
     ${CMAKE_SOURCE_DIR}/renpy-source
-    ${CMAKE_SOURCE_DIR}/renpy-source/tmp/gen3-static
+    ${CMAKE_SOURCE_DIR}/renpy-source/tmp/gen
 )
 
 target_include_directories(renpy-switch PRIVATE ${INCLUDES})
+# The local FreeType's headers must win over portlibs/include/freetype2 in INCLUDES.
+if(SWITCH_FREETYPE_INCLUDE)
+    target_include_directories(renpy-switch BEFORE PRIVATE ${SWITCH_FREETYPE_INCLUDE})
+endif()
 
 target_compile_options(renpy-switch PRIVATE
     $<$<COMPILE_LANGUAGE:C>:${C_FLAGS}>
@@ -331,11 +334,11 @@ target_link_libraries(renpy-switch
     PkgConfig::LIBDRM_NOUVEAU
     PkgConfig::LIBSWRESAMPLE
     PkgConfig::LIBSWSCALE
-    PkgConfig::SDL2
-    PkgConfig::SDL2_GFX
-    PkgConfig::SDL2_IMAGE
-    PkgConfig::SDL2_MIXER
-    PkgConfig::SDL2_TTF
+    SDL3_image::SDL3_image-static
+    SDL3::SDL3-static
+    PkgConfig::HARFBUZZ
+    # After harfbuzz, which calls into FreeType.
+    ${SWITCH_FREETYPE_LIBS}
     PkgConfig::ZLIB
 )
 

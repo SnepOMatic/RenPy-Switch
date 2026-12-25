@@ -1,11 +1,18 @@
 /* Native boot-time game picker — see game_picker.h. Runs BEFORE Python/Ren'Py:
    it draws its own SDL window, and on selection tears that window down (but leaves
-   SDL video up, like show_logos) so Ren'Py can create its own window afterwards. */
+   SDL video up, like show_logos) so Ren'Py can create its own window afterwards.
+
+   The loader itself only uses load_selected_game_splash() from this file; picking is
+   done by the external engine picker. The built-in picker UI (game_picker_run) needs
+   SDL3_ttf, which isn't a loader dependency, so it is only compiled with
+   -DRENPY_SWITCH_BUILTIN_PICKER (and SDL3_ttf linked). */
 
 #include <switch.h>
-#include <SDL2/SDL.h>
-#include <SDL2/SDL_image.h>
-#include <SDL2/SDL_ttf.h>
+#include <SDL3/SDL.h>
+#include <SDL3_image/SDL_image.h>
+#ifdef RENPY_SWITCH_BUILTIN_PICKER
+#include <SDL3_ttf/SDL_ttf.h>
+#endif
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -33,7 +40,7 @@
 /* Engine version shown in the footer. Kept in one place so it can be overridden at
    build time (-DRENPY_LOADER_VERSION=\"x.y.z\"); otherwise it tracks the built engine. */
 #ifndef RENPY_LOADER_VERSION
-#define RENPY_LOADER_VERSION "8.5.3"
+#define RENPY_LOADER_VERSION "8.6.2"
 #endif
 
 /* ---------------------------------------------------------------------------
@@ -156,7 +163,7 @@ static void *zip_extract(zipf *z, zentry *e, size_t *out_size) {
 
 /* Detect the game root + kind. APK: an entry under assets/x-game/. ZIP: an entry
    whose path has a "game/" component. Fills kind ("apk"/"zip") and root. */
-static int detect_game(zipf *z, char *kind, char *root, size_t rootsz) {
+static inline int detect_game(zipf *z, char *kind, char *root, size_t rootsz) {
     for (int i = 0; i < z->count; i++) {
         if (strncmp(z->entries[i].name, "assets/x-game/", 14) == 0) {
             strcpy(kind, "apk");
@@ -192,13 +199,27 @@ typedef struct {
     SDL_Texture *icon;      /* NULL => placeholder tile */
 } game_entry;
 
-static int ends_with_ci(const char *s, const char *suffix) {
+static inline int ends_with_ci(const char *s, const char *suffix) {
     size_t ls = strlen(s), lf = strlen(suffix);
     return ls >= lf && strcasecmp(s + ls - lf, suffix) == 0;
 }
 
+/* Decode an image held in memory (PNG etc.) into a texture. NULL on failure. */
+static SDL_Texture *texture_from_memory(SDL_Renderer *ren, const void *data, size_t size) {
+    SDL_Texture *tex = NULL;
+    SDL_IOStream *io = SDL_IOFromConstMem(data, size);
+    if (io) {
+        SDL_Surface *surf = IMG_Load_IO(io, true /* close io */);
+        if (surf) {
+            tex = SDL_CreateTextureFromSurface(ren, surf);
+            SDL_DestroySurface(surf);
+        }
+    }
+    return tex;
+}
+
 /* Load window_icon.png from an already-opened archive into a texture. */
-static SDL_Texture *load_icon(zipf *z, const char *kind, const char *root, SDL_Renderer *ren) {
+static inline SDL_Texture *load_icon(zipf *z, const char *kind, const char *root, SDL_Renderer *ren) {
     char ip[400];
     if (strcmp(kind, "apk") == 0)
         snprintf(ip, sizeof ip, "%sx-gui/x-window_icon.png", root);
@@ -212,15 +233,7 @@ static SDL_Texture *load_icon(zipf *z, const char *kind, const char *root, SDL_R
     void *png = zip_extract(z, e, &sz);
     if (!png) return NULL;
 
-    SDL_Texture *tex = NULL;
-    SDL_RWops *rw = SDL_RWFromConstMem(png, (int)sz);
-    if (rw) {
-        SDL_Surface *surf = IMG_Load_RW(rw, 1 /* free rw */);
-        if (surf) {
-            tex = SDL_CreateTextureFromSurface(ren, surf);
-            SDL_FreeSurface(surf);
-        }
-    }
+    SDL_Texture *tex = texture_from_memory(ren, png, sz);
     free(png);
     return tex;
 }
@@ -228,7 +241,7 @@ static SDL_Texture *load_icon(zipf *z, const char *kind, const char *root, SDL_R
 /* Minimal extractor for a top-level "key": "value" string in flat JSON. Assumes a
    NUL-terminated buffer. Returns 1 and fills out on success. The token search is
    quote-delimited ("name"), so it won't match keys like "icon_name". */
-static int json_get_string(const char *json, const char *key, char *out, size_t osz) {
+static inline int json_get_string(const char *json, const char *key, char *out, size_t osz) {
     char tok[64];
     int n = snprintf(tok, sizeof tok, "\"%s\"", key);
     const char *p = strstr(json, tok);
@@ -251,7 +264,7 @@ static int json_get_string(const char *json, const char *key, char *out, size_t 
 
 /* APK games carry a human name in assets/x-android.json (key "name"), and also in
    the game's x-cache/x-build_info.json. Try both; return 1 if a name was found. */
-static int apk_name_from_json(zipf *z, const char *root, char *out, size_t osz) {
+static inline int apk_name_from_json(zipf *z, const char *root, char *out, size_t osz) {
     char bi[400];
     snprintf(bi, sizeof bi, "%sx-cache/x-build_info.json", root);
     const char *candidates[2] = { "assets/x-android.json", bi };
@@ -273,6 +286,45 @@ static int apk_name_from_json(zipf *z, const char *root, char *out, size_t osz) 
     }
     return 0;
 }
+
+/* Load the SELECTED game's gui/main_menu.png into a texture, for use as the boot
+   splash. Reads the archive/kind/root from the env vars the picker set on selection.
+   Returns NULL if there's no selection or the game ships no main_menu.png; the caller
+   then falls back to the default splash.png. Caller owns the returned texture. */
+SDL_Texture *load_selected_game_splash(SDL_Renderer *ren) {
+    const char *path = getenv("RENPY_SWITCH_GAME_ARCHIVE");
+    const char *kind = getenv("RENPY_SWITCH_GAME_KIND");
+    const char *root = getenv("RENPY_SWITCH_GAME_ROOT");
+    if (!path || !kind || !root) return NULL;
+
+    zipf z;
+    if (!zip_open(&z, path)) return NULL;
+
+    char ip[400];
+    if (strcmp(kind, "apk") == 0)
+        snprintf(ip, sizeof ip, "%sx-gui/x-main_menu.png", root);   /* apk x-prefixes */
+    else
+        snprintf(ip, sizeof ip, "%sgui/main_menu.png", root);
+
+    SDL_Texture *tex = NULL;
+    zentry *e = zip_find(&z, ip);
+    if (e) {
+        size_t sz = 0;
+        void *png = zip_extract(&z, e, &sz);
+        if (png) {
+            tex = texture_from_memory(ren, png, sz);
+            free(png);
+        }
+    }
+    zip_close(&z);
+    return tex;
+}
+
+/* ---------------------------------------------------------------------------
+   Built-in picker UI (not used by the loader; needs SDL3_ttf)
+--------------------------------------------------------------------------- */
+
+#ifdef RENPY_SWITCH_BUILTIN_PICKER
 
 /* Boot "Loading..." screen with progress; defined below in the rendering helpers,
    forward-declared here so scan_games() can call it. */
@@ -347,46 +399,6 @@ static int scan_games(game_entry *games, int max, SDL_Renderer *ren,
     return n;
 }
 
-/* Load the SELECTED game's gui/main_menu.png into a texture, for use as the boot
-   splash. Reads the archive/kind/root from the env vars the picker set on selection.
-   Returns NULL if there's no selection or the game ships no main_menu.png; the caller
-   then falls back to the default splash.png. Caller owns the returned texture. */
-SDL_Texture *load_selected_game_splash(SDL_Renderer *ren) {
-    const char *path = getenv("RENPY_SWITCH_GAME_ARCHIVE");
-    const char *kind = getenv("RENPY_SWITCH_GAME_KIND");
-    const char *root = getenv("RENPY_SWITCH_GAME_ROOT");
-    if (!path || !kind || !root) return NULL;
-
-    zipf z;
-    if (!zip_open(&z, path)) return NULL;
-
-    char ip[400];
-    if (strcmp(kind, "apk") == 0)
-        snprintf(ip, sizeof ip, "%sx-gui/x-main_menu.png", root);   /* apk x-prefixes */
-    else
-        snprintf(ip, sizeof ip, "%sgui/main_menu.png", root);
-
-    SDL_Texture *tex = NULL;
-    zentry *e = zip_find(&z, ip);
-    if (e) {
-        size_t sz = 0;
-        void *png = zip_extract(&z, e, &sz);
-        if (png) {
-            SDL_RWops *rw = SDL_RWFromConstMem(png, (int)sz);
-            if (rw) {
-                SDL_Surface *surf = IMG_Load_RW(rw, 1 /* free rw */);
-                if (surf) {
-                    tex = SDL_CreateTextureFromSurface(ren, surf);
-                    SDL_FreeSurface(surf);
-                }
-            }
-            free(png);
-        }
-    }
-    zip_close(&z);
-    return tex;
-}
-
 /* ---------------------------------------------------------------------------
    Rendering helpers
 --------------------------------------------------------------------------- */
@@ -394,15 +406,15 @@ SDL_Texture *load_selected_game_splash(SDL_Renderer *ren) {
 static void draw_text_centered(SDL_Renderer *ren, TTF_Font *font, const char *text,
                                int cx, int y, int max_w, SDL_Color col) {
     if (!font || !text[0]) return;
-    SDL_Surface *s = TTF_RenderUTF8_Blended(font, text, col);
+    SDL_Surface *s = TTF_RenderText_Blended(font, text, 0, col);
     if (!s) return;
     SDL_Texture *t = SDL_CreateTextureFromSurface(ren, s);
     int w = s->w, h = s->h;
-    SDL_FreeSurface(s);
+    SDL_DestroySurface(s);
     if (!t) return;
     if (w > max_w) w = max_w;              /* crude clip for long titles */
-    SDL_Rect dst = { cx - w / 2, y, w, h };
-    SDL_RenderCopy(ren, t, NULL, &dst);
+    SDL_FRect dst = { (float)(cx - w / 2), (float)y, (float)w, (float)h };
+    SDL_RenderTexture(ren, t, NULL, &dst);
     SDL_DestroyTexture(t);
 }
 
@@ -410,14 +422,14 @@ static void draw_text_centered(SDL_Renderer *ren, TTF_Font *font, const char *te
 static void draw_text_left(SDL_Renderer *ren, TTF_Font *font, const char *text,
                            int x, int y, SDL_Color col) {
     if (!font || !text || !text[0]) return;
-    SDL_Surface *s = TTF_RenderUTF8_Blended(font, text, col);
+    SDL_Surface *s = TTF_RenderText_Blended(font, text, 0, col);
     if (!s) return;
     SDL_Texture *t = SDL_CreateTextureFromSurface(ren, s);
     int w = s->w, h = s->h;
-    SDL_FreeSurface(s);
+    SDL_DestroySurface(s);
     if (!t) return;
-    SDL_Rect dst = { x, y, w, h };
-    SDL_RenderCopy(ren, t, NULL, &dst);
+    SDL_FRect dst = { (float)x, (float)y, (float)w, (float)h };
+    SDL_RenderTexture(ren, t, NULL, &dst);
     SDL_DestroyTexture(t);
 }
 
@@ -425,14 +437,14 @@ static void draw_text_left(SDL_Renderer *ren, TTF_Font *font, const char *text,
 static void draw_text_right(SDL_Renderer *ren, TTF_Font *font, const char *text,
                             int x, int y, SDL_Color col) {
     if (!font || !text || !text[0]) return;
-    SDL_Surface *s = TTF_RenderUTF8_Blended(font, text, col);
+    SDL_Surface *s = TTF_RenderText_Blended(font, text, 0, col);
     if (!s) return;
     SDL_Texture *t = SDL_CreateTextureFromSurface(ren, s);
     int w = s->w, h = s->h;
-    SDL_FreeSurface(s);
+    SDL_DestroySurface(s);
     if (!t) return;
-    SDL_Rect dst = { x - w, y, w, h };
-    SDL_RenderCopy(ren, t, NULL, &dst);
+    SDL_FRect dst = { (float)(x - w), (float)y, (float)w, (float)h };
+    SDL_RenderTexture(ren, t, NULL, &dst);
     SDL_DestroyTexture(t);
 }
 
@@ -445,17 +457,17 @@ static void draw_loading(SDL_Renderer *ren, SDL_Texture *logo, TTF_Font *big,
 
     /* Logo behind at 50% opacity, contain-fit centered (never upscaled). */
     if (logo) {
-        int lw = 0, lh = 0;
-        SDL_QueryTexture(logo, NULL, NULL, &lw, &lh);
+        float lw = 0, lh = 0;
+        SDL_GetTextureSize(logo, &lw, &lh);
         if (lw > 0 && lh > 0) {
-            double sx = (double)SCREEN_W / lw, sy = (double)SCREEN_H / lh;
-            double s = sx < sy ? sx : sy;
-            if (s > 1.0) s = 1.0;
-            int dw = (int)(lw * s), dh = (int)(lh * s);
-            SDL_Rect dst = { (SCREEN_W - dw) / 2, (SCREEN_H - dh) / 2, dw, dh };
+            float sx = SCREEN_W / lw, sy = SCREEN_H / lh;
+            float s = sx < sy ? sx : sy;
+            if (s > 1.0f) s = 1.0f;
+            float dw = lw * s, dh = lh * s;
+            SDL_FRect dst = { (SCREEN_W - dw) / 2, (SCREEN_H - dh) / 2, dw, dh };
             SDL_SetTextureBlendMode(logo, SDL_BLENDMODE_BLEND);
             SDL_SetTextureAlphaMod(logo, 128);          /* ~50% */
-            SDL_RenderCopy(ren, logo, NULL, &dst);
+            SDL_RenderTexture(ren, logo, NULL, &dst);
         }
     }
 
@@ -476,29 +488,38 @@ static void draw_loading(SDL_Renderer *ren, SDL_Texture *logo, TTF_Font *big,
    Public entry point
 --------------------------------------------------------------------------- */
 
+/* True if `button` is the one labelled A on the pad that sent it. SDL3 names gamepad
+   buttons by position (SOUTH/EAST/...); on Nintendo pads A is EAST, elsewhere SOUTH. */
+static int is_confirm_button(SDL_JoystickID which, Uint8 button) {
+    SDL_GamepadType type = SDL_GetGamepadTypeForID(which);
+    return SDL_GetGamepadButtonLabelForType(type, (SDL_GamepadButton)button) == SDL_GAMEPAD_BUTTON_LABEL_A;
+}
+
 int game_picker_run(void) {
-    if (SDL_InitSubSystem(SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER) < 0) {
+    if (!SDL_InitSubSystem(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD)) {
         printf("[picker] SDL init failed: %s\n", SDL_GetError());
         return 0;
     }
-    IMG_Init(IMG_INIT_PNG);
     TTF_Init();
 
-    SDL_Window *win = SDL_CreateWindow("Picker", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
-                                       SCREEN_W, SCREEN_H, SDL_WINDOW_FULLSCREEN | SDL_WINDOW_SHOWN);
+    SDL_Window *win = SDL_CreateWindow("Picker", SCREEN_W, SCREEN_H, SDL_WINDOW_FULLSCREEN | SDL_WINDOW_OPENGL);
     if (!win) { printf("[picker] window failed: %s\n", SDL_GetError()); return 0; }
-    /* No PRESENTVSYNC: on the Switch the GL swap can block on a vblank/fence that
-       never returns (the same reason Ren'Py runs with vsync off). SDL_Delay paces us. */
-    SDL_Renderer *ren = SDL_CreateRenderer(win, -1, SDL_RENDERER_ACCELERATED);
+    /* No vsync: on the Switch the GL swap can block on a vblank/fence that never
+       returns (the same reason Ren'Py runs with vsync off). SDL_Delay paces us. */
+    SDL_Renderer *ren = SDL_CreateRenderer(win, NULL);
     if (!ren) { SDL_DestroyWindow(win); printf("[picker] renderer failed: %s\n", SDL_GetError()); return 0; }
-    SDL_RenderSetLogicalSize(ren, SCREEN_W, SCREEN_H);
+    SDL_SetRenderLogicalPresentation(ren, SCREEN_W, SCREEN_H, SDL_LOGICAL_PRESENTATION_LETTERBOX);
 
     TTF_Font *font       = TTF_OpenFont(FONT_PATH, 22);
     TTF_Font *title_font = TTF_OpenFont(FONT_PATH, 30);
 
-    /* Open all controllers so any pad works. */
-    for (int i = 0; i < SDL_NumJoysticks(); i++)
-        if (SDL_IsGameController(i)) SDL_GameControllerOpen(i);
+    /* Open all gamepads so any pad works. */
+    {
+        int npads = 0;
+        SDL_JoystickID *pads = SDL_GetGamepads(&npads);
+        for (int i = 0; i < npads; i++) SDL_OpenGamepad(pads[i]);
+        SDL_free(pads);
+    }
 
     game_entry *games = (game_entry *)calloc(MAX_GAMES, sizeof(game_entry));
     int count = games ? scan_games(games, MAX_GAMES, ren, title_font, font) : 0;
@@ -517,26 +538,27 @@ int game_picker_run(void) {
         SDL_Event ev;
         while (SDL_PollEvent(&ev)) {
             if (count == 0) continue;
-            if (ev.type == SDL_CONTROLLERBUTTONDOWN) {
-                switch (ev.cbutton.button) {
-                    case SDL_CONTROLLER_BUTTON_DPAD_LEFT:  if (sel > 0)         { sel--;        follow_sel = 1; } break;
-                    case SDL_CONTROLLER_BUTTON_DPAD_RIGHT: if (sel < count - 1) { sel++;        follow_sel = 1; } break;
-                    case SDL_CONTROLLER_BUTTON_DPAD_UP:    if (sel - COLS >= 0) { sel -= COLS;  follow_sel = 1; } break;
-                    case SDL_CONTROLLER_BUTTON_DPAD_DOWN:  if (sel + COLS < count) { sel += COLS; follow_sel = 1; } break;
-                    case SDL_CONTROLLER_BUTTON_A:          chosen = sel; running = 0; break;
-                    default: break;
+            if (ev.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN) {
+                switch (ev.gbutton.button) {
+                    case SDL_GAMEPAD_BUTTON_DPAD_LEFT:  if (sel > 0)         { sel--;        follow_sel = 1; } break;
+                    case SDL_GAMEPAD_BUTTON_DPAD_RIGHT: if (sel < count - 1) { sel++;        follow_sel = 1; } break;
+                    case SDL_GAMEPAD_BUTTON_DPAD_UP:    if (sel - COLS >= 0) { sel -= COLS;  follow_sel = 1; } break;
+                    case SDL_GAMEPAD_BUTTON_DPAD_DOWN:  if (sel + COLS < count) { sel += COLS; follow_sel = 1; } break;
+                    default:
+                        if (is_confirm_button(ev.gbutton.which, ev.gbutton.button)) { chosen = sel; running = 0; }
+                        break;
                 }
-            } else if (ev.type == SDL_FINGERDOWN) {
+            } else if (ev.type == SDL_EVENT_FINGER_DOWN) {
                 /* Just remember where the touch began. Scrolling is driven by polling
                    the live finger position each frame (below); tap-vs-swipe is decided
                    on release. NOTHING is selected on touch-down. */
                 touch_down    = 1;
                 touch_moved   = 0;
-                touch_id      = ev.tfinger.touchId;
+                touch_id      = ev.tfinger.touchID;
                 touch_start_x = (int)(ev.tfinger.x * SCREEN_W);
                 touch_start_y = (int)(ev.tfinger.y * SCREEN_H);
                 touch_last_y  = touch_start_y;
-            } else if (ev.type == SDL_FINGERUP) {
+            } else if (ev.type == SDL_EVENT_FINGER_UP) {
                 /* Compare release to start: if the finger travelled, it was a swipe
                    (scrolled, selects nothing). Otherwise it's a tap -> select. This
                    works even if the platform never sent motion events. */
@@ -562,9 +584,11 @@ int game_picker_run(void) {
         }
 
         /* Drag-to-scroll: poll the live finger position every frame while a touch is
-           held. This does not depend on SDL_FINGERMOTION events being delivered. */
-        if (touch_down && count > 0 && SDL_GetNumTouchFingers(touch_id) > 0) {
-            SDL_Finger *fin = SDL_GetTouchFinger(touch_id, 0);
+           held. This does not depend on SDL_EVENT_FINGER_MOTION events being delivered. */
+        int nfingers = 0;
+        SDL_Finger **fingers = (touch_down && count > 0) ? SDL_GetTouchFingers(touch_id, &nfingers) : NULL;
+        if (fingers && nfingers > 0) {
+            SDL_Finger *fin = fingers[0];
             if (fin) {
                 int y = (int)(fin->y * SCREEN_H);
                 int x = (int)(fin->x * SCREEN_W);
@@ -576,6 +600,7 @@ int game_picker_run(void) {
                 if (dx > 12 || dy > 12) touch_moved = 1;   /* past this, it's a swipe */
             }
         }
+        SDL_free(fingers);
 
         if (count > 0) {
             /* After D-pad navigation, snap the view so the selected row is visible.
@@ -614,14 +639,14 @@ int game_picker_run(void) {
                 if (iy + ROW_H < 0 || iy > SCREEN_H) continue;   /* offscreen */
 
                 if (i == sel) {   /* highlight border */
-                    SDL_Rect hl = { ix - 8, iy - 8, ICON + 16, ICON + 16 };
+                    SDL_FRect hl = { (float)(ix - 8), (float)(iy - 8), ICON + 16, ICON + 16 };
                     SDL_SetRenderDrawColor(ren, 90, 160, 255, 255);
                     SDL_RenderFillRect(ren, &hl);
                 }
 
-                SDL_Rect dst = { ix, iy, ICON, ICON };
+                SDL_FRect dst = { (float)ix, (float)iy, ICON, ICON };
                 if (games[i].icon) {
-                    SDL_RenderCopy(ren, games[i].icon, NULL, &dst);
+                    SDL_RenderTexture(ren, games[i].icon, NULL, &dst);
                 } else {
                     SDL_SetRenderDrawColor(ren, 60, 64, 72, 255);
                     SDL_RenderFillRect(ren, &dst);
@@ -637,9 +662,9 @@ int game_picker_run(void) {
         /* Fixed chrome, drawn last so it sits above any scrolled icons: a header
            banner ("Ren'Py Loader") and a footer strip (engine version + game count). */
         SDL_SetRenderDrawColor(ren, 14, 15, 20, 255);
-        SDL_Rect topbar = { 0, 0, SCREEN_W, HEADER_H };
+        SDL_FRect topbar = { 0, 0, SCREEN_W, HEADER_H };
         SDL_RenderFillRect(ren, &topbar);
-        SDL_Rect botbar = { 0, SCREEN_H - FOOTER_H, SCREEN_W, FOOTER_H };
+        SDL_FRect botbar = { 0, SCREEN_H - FOOTER_H, SCREEN_W, FOOTER_H };
         SDL_RenderFillRect(ren, &botbar);
 
         draw_text_centered(ren, title_font, "Ren'Py Loader", SCREEN_W / 2, 8, SCREEN_W - 40, white);
@@ -675,10 +700,11 @@ int game_picker_run(void) {
     if (font) TTF_CloseFont(font);
     if (title_font) TTF_CloseFont(title_font);
     TTF_Quit();
-    IMG_Quit();
     SDL_DestroyRenderer(ren);
     SDL_DestroyWindow(win);
-    SDL_QuitSubSystem(SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER);
+    SDL_QuitSubSystem(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD);
 
     return rv;
 }
+
+#endif /* RENPY_SWITCH_BUILTIN_PICKER */

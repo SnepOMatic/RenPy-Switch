@@ -16,6 +16,8 @@
 /renpy_sdk/
 /switch-ffmpeg*/
 /switch_deps/
+# local SDL2_image + AVIF build (build_sdl2_image_avif.sh)
+/deps/
 *.tar.gz
 *.tar.bz2
 
@@ -26,3 +28,8 @@ __pycache__/
 # ---- scratch / personal ----
 do_build.sh
 .renpy-pristine/
+
+# ---- old versions, moved aside ----
+/_to_delete/
+/renpy-source-*/
+/renpy_sdk-*/

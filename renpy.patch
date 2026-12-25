@@ -1,7 +1,7 @@
-diff -Naur -x __pycache__ -x '*.pyc' -x '*.pyo' -x .git -x '*.orig' -x '*.rej' -x tmp -x build -x '*.so' .renpy-pristine/renpy/__init__.py renpy-source/renpy/__init__.py
---- .renpy-pristine/renpy/__init__.py	2026-05-15 13:54:09.000000000 +0100
-+++ renpy-source/renpy/__init__.py	2026-06-30 17:05:17.151429100 +0100
-@@ -157,6 +157,7 @@
+diff -Naur --no-dereference -x __pycache__ -x '*.pyc' -x '*.pyo' -x .git -x '*.orig' -x '*.rej' -x tmp -x build -x '*.so' -x libhydrogen -x Setup -x Setup.tfd -x stylesets.py -x styleclass.pyx -x 'style_*functions.pyx' -x styleconstants.pxd -x '*.rpyc' -x '*.rpymc' -x vc_version.py .renpy-pristine/renpy/__init__.py renpy-source/renpy/__init__.py
+--- .renpy-pristine/renpy/__init__.py	2026-11-27 01:17:25.000000000 +0000
++++ renpy-source/renpy/__init__.py	2026-12-23 14:02:55.818988100 +0000
+@@ -167,6 +167,7 @@
  android: bool = False
  ios: bool = False
  emscripten: bool = False
@@ -9,7 +9,7 @@ diff -Naur -x __pycache__ -x '*.pyc' -x '*.pyo' -x .git -x '*.orig' -x '*.rej' -
  
  # Should we enable experimental features and debugging?
  experimental = "RENPY_EXPERIMENTAL" in os.environ
-@@ -173,13 +174,15 @@
+@@ -181,13 +182,15 @@
      android = True
  elif sys.platform == "emscripten" or "RENPY_EMSCRIPTEN" in os.environ:
      emscripten = True
@@ -26,7 +26,7 @@ diff -Naur -x __pycache__ -x '*.pyc' -x '*.pyo' -x .git -x '*.orig' -x '*.rej' -
  
  # A flag that's set to true if the game directory is bundled inside a mac app.
  macapp: bool = False
-@@ -564,7 +567,13 @@
+@@ -579,7 +582,13 @@
      import renpy.gl2.gl2shader
      import renpy.gl2.gl2texture
      import renpy.gl2.live2d
@@ -41,7 +41,7 @@ diff -Naur -x __pycache__ -x '*.pyc' -x '*.pyo' -x .git -x '*.orig' -x '*.rej' -
  
      import renpy.minstore
      import renpy.defaultstore
-@@ -649,6 +658,12 @@
+@@ -666,6 +675,12 @@
  
      import renpy
  
@@ -54,10 +54,10 @@ diff -Naur -x __pycache__ -x '*.pyc' -x '*.pyo' -x .git -x '*.orig' -x '*.rej' -
      # Quit audio.
      renpy.audio.audio.quit()
  
-diff -Naur -x __pycache__ -x '*.pyc' -x '*.pyo' -x .git -x '*.orig' -x '*.rej' -x tmp -x build -x '*.so' .renpy-pristine/renpy/bootstrap.py renpy-source/renpy/bootstrap.py
---- .renpy-pristine/renpy/bootstrap.py	2026-04-21 03:28:05.000000000 +0100
-+++ renpy-source/renpy/bootstrap.py	2026-07-01 22:51:46.247101100 +0100
-@@ -334,10 +334,19 @@
+diff -Naur --no-dereference -x __pycache__ -x '*.pyc' -x '*.pyo' -x .git -x '*.orig' -x '*.rej' -x tmp -x build -x '*.so' -x libhydrogen -x Setup -x Setup.tfd -x stylesets.py -x styleclass.pyx -x 'style_*functions.pyx' -x styleconstants.pxd -x '*.rpyc' -x '*.rpymc' -x vc_version.py .renpy-pristine/renpy/bootstrap.py renpy-source/renpy/bootstrap.py
+--- .renpy-pristine/renpy/bootstrap.py	2026-11-27 01:17:25.000000000 +0000
++++ renpy-source/renpy/bootstrap.py	2026-12-23 15:55:05.302033800 +0000
+@@ -392,10 +392,19 @@
      gamedir = renpy.__main__.path_to_gamedir(basedir, name)
  
      # If we're not given a command, show the presplash.
@@ -79,10 +79,67 @@ diff -Naur -x __pycache__ -x '*.pyc' -x '*.pyo' -x .git -x '*.orig' -x '*.rej' -
  
      # Ditto for the Ren'Py module.
      try:
-diff -Naur -x __pycache__ -x '*.pyc' -x '*.pyo' -x .git -x '*.orig' -x '*.rej' -x tmp -x build -x '*.so' .renpy-pristine/renpy/config.py renpy-source/renpy/config.py
---- .renpy-pristine/renpy/config.py	2026-05-15 13:54:09.000000000 +0100
-+++ renpy-source/renpy/config.py	2026-06-30 17:05:17.164561300 +0100
-@@ -322,7 +322,7 @@
+@@ -419,7 +428,9 @@
+ 
+     # This must run before init_importer, as importing truststore through the Ren'Py importer
+     # would cache the game's Python files before the game directory is known.
+-    if not renpy.emscripten:
++    # Switch: no TLS stack (CPython there has no _ssl), so there are no certificates to
++    # set up; importing ssl for it is what failed at boot.
++    if not (renpy.emscripten or renpy.switch):
+         renpy.compat.ca.use_system_certificates()
+ 
+     renpy.importer.init_importer()
+diff -Naur --no-dereference -x __pycache__ -x '*.pyc' -x '*.pyo' -x .git -x '*.orig' -x '*.rej' -x tmp -x build -x '*.so' -x libhydrogen -x Setup -x Setup.tfd -x stylesets.py -x styleclass.pyx -x 'style_*functions.pyx' -x styleconstants.pxd -x '*.rpyc' -x '*.rpymc' -x vc_version.py .renpy-pristine/renpy/compat/fixes.py renpy-source/renpy/compat/fixes.py
+--- .renpy-pristine/renpy/compat/fixes.py	2026-11-27 01:17:25.000000000 +0000
++++ renpy-source/renpy/compat/fixes.py	2026-12-24 01:52:45.641521900 +0000
+@@ -31,15 +31,36 @@
+ 
+ def fix_octal_numbers(tokens: Iterator[tokenize.TokenInfo]):
+     """
+-    This fixes python-2 style octal numbers. Tokenize reports this
+-    as NUMBER which starts with '0'. This replaces this as a 0oXXX.
++    This fixes python-2 style octal numbers, rewriting them as 0oXXX.
++
++    Python 3's tokenizer splits a Python 2 octal like 0755 into two adjacent
++    NUMBER tokens, "0" and "755" (or "00" and "7" for 007), so those pairs are
++    joined. Other literals that start with 0 (0.5, 0e3, 0j, 0x1F, 00) are a
++    single token and are left alone: rewriting them made otherwise fixable
++    Python 2 blocks fail to compile. (Switch port fix.)
+     """
+ 
++    zero = None
++
+     for t in tokens:
+-        if t.type == token.NUMBER and t.string != "0" and t.string.startswith("0"):
+-            yield tokenize.TokenInfo(token.NUMBER, f"0o{t.string[1:]}", t.start, t.end, t.line)
+-        else:
+-            yield t
++        if zero is not None:
++            if t.type == token.NUMBER and t.string.isdigit() and t.start == zero.end:
++                digits = (zero.string + t.string).lstrip("0") or "0"
++                yield tokenize.TokenInfo(token.NUMBER, f"0o{digits}", zero.start, t.end, t.line)
++                zero = None
++                continue
++
++            yield zero
++            zero = None
++
++        if t.type == token.NUMBER and t.string and set(t.string) == {"0"}:
++            zero = t
++            continue
++
++        yield t
++
++    if zero is not None:
++        yield zero
+ 
+ 
+ def fix_spaceship(tokens: Iterator[tokenize.TokenInfo]):
+diff -Naur --no-dereference -x __pycache__ -x '*.pyc' -x '*.pyo' -x .git -x '*.orig' -x '*.rej' -x tmp -x build -x '*.so' -x libhydrogen -x Setup -x Setup.tfd -x stylesets.py -x styleclass.pyx -x 'style_*functions.pyx' -x styleconstants.pxd -x '*.rpyc' -x '*.rpymc' -x vc_version.py .renpy-pristine/renpy/config.py renpy-source/renpy/config.py
+--- .renpy-pristine/renpy/config.py	2026-11-27 01:17:25.000000000 +0000
++++ renpy-source/renpy/config.py	2026-12-23 14:02:55.969888200 +0000
+@@ -331,7 +331,7 @@
  all_character_callbacks = []
  
  # Should autsave be enabled?
@@ -91,7 +148,7 @@ diff -Naur -x __pycache__ -x '*.pyc' -x '*.pyo' -x .git -x '*.orig' -x '*.rej' -
  
  # The number of autosave slots we have.
  autosave_slots = 10
-@@ -576,10 +576,10 @@
+@@ -593,10 +593,10 @@
  adjust_view_size = None
  
  # True if we should autosave when a choice occurs.
@@ -104,7 +161,7 @@ diff -Naur -x __pycache__ -x '*.pyc' -x '*.pyo' -x .git -x '*.orig' -x '*.rej' -
  
  # A list of channels we should emphasize the audio on.
  emphasize_audio_channels = ["voice"]
-@@ -685,7 +685,7 @@
+@@ -702,7 +702,7 @@
  dynamic_images = True
  
  # Should Ren'Py save when the mobile app may terminate?
@@ -113,10 +170,10 @@ diff -Naur -x __pycache__ -x '*.pyc' -x '*.pyo' -x .git -x '*.orig' -x '*.rej' -
  
  # Should Ren'Py quit on mobile background?
  quit_on_mobile_background = False
-diff -Naur -x __pycache__ -x '*.pyc' -x '*.pyo' -x .git -x '*.orig' -x '*.rej' -x tmp -x build -x '*.so' .renpy-pristine/renpy/display/behavior.py renpy-source/renpy/display/behavior.py
---- .renpy-pristine/renpy/display/behavior.py	2026-05-15 13:54:09.000000000 +0100
-+++ renpy-source/renpy/display/behavior.py	2026-07-01 14:37:38.828498400 +0100
-@@ -1659,7 +1659,15 @@
+diff -Naur --no-dereference -x __pycache__ -x '*.pyc' -x '*.pyo' -x .git -x '*.orig' -x '*.rej' -x tmp -x build -x '*.so' -x libhydrogen -x Setup -x Setup.tfd -x stylesets.py -x styleclass.pyx -x 'style_*functions.pyx' -x styleconstants.pxd -x '*.rpyc' -x '*.rpymc' -x vc_version.py .renpy-pristine/renpy/display/behavior.py renpy-source/renpy/display/behavior.py
+--- .renpy-pristine/renpy/display/behavior.py	2026-11-27 01:17:25.000000000 +0000
++++ renpy-source/renpy/display/behavior.py	2026-12-23 14:02:56.083373400 +0000
+@@ -1760,7 +1760,15 @@
              renpy.display.render.redraw(self, 0)
              raise renpy.display.core.IgnoreEvent()
  
@@ -133,26 +190,27 @@ diff -Naur -x __pycache__ -x '*.pyc' -x '*.pyo' -x .git -x '*.orig' -x '*.rej' -
              content = self.content
  
              if self.edit_text:
-diff -Naur -x __pycache__ -x '*.pyc' -x '*.pyo' -x .git -x '*.orig' -x '*.rej' -x tmp -x build -x '*.so' .renpy-pristine/renpy/display/core.py renpy-source/renpy/display/core.py
---- .renpy-pristine/renpy/display/core.py	2026-05-15 13:54:09.000000000 +0100
-+++ renpy-source/renpy/display/core.py	2026-07-01 14:50:58.007317100 +0100
-@@ -2074,7 +2074,12 @@
+diff -Naur --no-dereference -x __pycache__ -x '*.pyc' -x '*.pyo' -x .git -x '*.orig' -x '*.rej' -x tmp -x build -x '*.so' -x libhydrogen -x Setup -x Setup.tfd -x stylesets.py -x styleclass.pyx -x 'style_*functions.pyx' -x styleconstants.pxd -x '*.rpyc' -x '*.rpymc' -x vc_version.py .renpy-pristine/renpy/display/core.py renpy-source/renpy/display/core.py
+--- .renpy-pristine/renpy/display/core.py	2026-11-27 01:17:25.000000000 +0000
++++ renpy-source/renpy/display/core.py	2026-12-23 14:23:12.900834200 +0000
+@@ -2279,6 +2279,14 @@
+             if pygame.key.has_screen_keyboard_support() and not pygame.key.is_screen_keyboard_shown():
+                 need_restart = True
  
-                 pygame.key.set_text_input_rect(rect)
- 
--            if not self.old_text_rect or not_shown:
 +            # On Switch the on-screen keyboard is a modal applet: show it once when
-+            # the focused text field first appears, but NEVER re-arm it just because
-+            # it's "not shown" — that reopened it every frame and made it impossible
-+            # to close. After the user closes the keyboard the typed text stays in the
-+            # field, and the game's own advance (B / tap) finalizes the input.
-+            if not self.old_text_rect or (not_shown and not renpy.switch):
++            # the focused text field first appears, but never re-arm it because it
++            # is "not shown" or text input went inactive (closing the applet does
++            # both), which reopened it every frame and made it impossible to close.
++            # The typed text stays in the field; the game's own advance finalizes it.
++            if renpy.switch:
++                need_restart = self.old_text_rect is None
++
+             if need_restart:
                  pygame.key.start_text_input()
  
-                 if self.touch_keyboard:
-@@ -2149,6 +2154,15 @@
- 
+@@ -2372,6 +2380,15 @@
              self.interaction_counter = 0
+             renpy.display.focus.clear_focus_changes_since_event()
  
 +            # Switch: the on-screen keyboard is shown once per interaction that has a
 +            # focused text field (see update_text_rect). old_text_rect persists across
@@ -166,9 +224,35 @@ diff -Naur -x __pycache__ -x '*.pyc' -x '*.pyo' -x .git -x '*.orig' -x '*.rej' -
              repeat = True
              rv = None
  
-diff -Naur -x __pycache__ -x '*.pyc' -x '*.pyo' -x .git -x '*.orig' -x '*.rej' -x tmp -x build -x '*.so' .renpy-pristine/renpy/display/presplash.py renpy-source/renpy/display/presplash.py
---- .renpy-pristine/renpy/display/presplash.py	2026-05-15 13:54:09.000000000 +0100
-+++ renpy-source/renpy/display/presplash.py	2026-07-02 14:40:59.557744900 +0100
+diff -Naur --no-dereference -x __pycache__ -x '*.pyc' -x '*.pyo' -x .git -x '*.orig' -x '*.rej' -x tmp -x build -x '*.so' -x libhydrogen -x Setup -x Setup.tfd -x stylesets.py -x styleclass.pyx -x 'style_*functions.pyx' -x styleconstants.pxd -x '*.rpyc' -x '*.rpymc' -x vc_version.py .renpy-pristine/renpy/display/pgrender.py renpy-source/renpy/display/pgrender.py
+--- .renpy-pristine/renpy/display/pgrender.py	2026-11-27 01:17:25.000000000 +0000
++++ renpy-source/renpy/display/pgrender.py	2026-12-23 14:24:27.841241400 +0000
+@@ -163,6 +163,22 @@
+         SVG images.
+     """
+ 
++    # Switch: when switch_prep.py has pre-converted "<name>.avif" to a sibling
++    # "<name>.avif.webp" / "<name>.avif.png" (for builds whose SDL3_image lacks
++    # AVIF, or to save decode time), serve that instead. Both the bytes and the
++    # filename hint must change, because the decoder is chosen by extension.
++    if renpy.switch and filename.lower().endswith(".avif"):
++        for _ext in (".webp", ".png"):
++            _conv = filename + _ext
++            if renpy.loader.loadable(_conv):
++                try:
++                    f.close()
++                except Exception:
++                    pass
++                f = renpy.loader.load(_conv)
++                filename = _conv
++                break
++
+     _, _, ext = filename.rpartition(".")
+     ext = ext.lower()
+ 
+diff -Naur --no-dereference -x __pycache__ -x '*.pyc' -x '*.pyo' -x .git -x '*.orig' -x '*.rej' -x tmp -x build -x '*.so' -x libhydrogen -x Setup -x Setup.tfd -x stylesets.py -x styleclass.pyx -x 'style_*functions.pyx' -x styleconstants.pxd -x '*.rpyc' -x '*.rpymc' -x vc_version.py .renpy-pristine/renpy/display/presplash.py renpy-source/renpy/display/presplash.py
+--- .renpy-pristine/renpy/display/presplash.py	2026-11-27 01:17:25.000000000 +0000
++++ renpy-source/renpy/display/presplash.py	2026-12-23 14:23:23.947414200 +0000
 @@ -88,6 +88,21 @@
      if "RENPY_LESS_UPDATES" in os.environ:
          return
@@ -205,10 +289,10 @@ diff -Naur -x __pycache__ -x '*.pyc' -x '*.pyo' -x .git -x '*.orig' -x '*.rej' -
  
 -    global window
 -
-     bounds = pygame.display.get_display_bounds(0)
+     bounds = pygame.display.get_display_bounds()[0]
  
      sw, sh = presplash.get_size()
-@@ -150,6 +161,12 @@
+@@ -148,6 +159,12 @@
  pump_clock = 21
  pump_total = 0
  
@@ -221,7 +305,7 @@ diff -Naur -x __pycache__ -x '*.pyc' -x '*.pyo' -x .git -x '*.orig' -x '*.rej' -
  
  def pump_window():
      global last_pump_time
-@@ -168,6 +185,28 @@
+@@ -166,6 +183,28 @@
  
      last_pump_time = time.time()
  
@@ -250,7 +334,7 @@ diff -Naur -x __pycache__ -x '*.pyc' -x '*.pyo' -x .git -x '*.orig' -x '*.rej' -
      for ev in pygame.event.get():
          if ev.type == pygame.QUIT:
              raise renpy.game.QuitException(relaunch=False, status=0)
-@@ -196,6 +235,7 @@
+@@ -194,17 +233,28 @@
  
      global window
      global done
@@ -258,7 +342,6 @@ diff -Naur -x __pycache__ -x '*.pyc' -x '*.pyo' -x .git -x '*.orig' -x '*.rej' -
  
      done = True
  
-@@ -205,11 +245,21 @@
      if window is None:
          return
  
@@ -281,9 +364,9 @@ diff -Naur -x __pycache__ -x '*.pyc' -x '*.pyo' -x .git -x '*.orig' -x '*.rej' -
      progress_bar = None
  
      pygame.display.quit()
-diff -Naur -x __pycache__ -x '*.pyc' -x '*.pyo' -x .git -x '*.orig' -x '*.rej' -x tmp -x build -x '*.so' .renpy-pristine/renpy/error.py renpy-source/renpy/error.py
---- .renpy-pristine/renpy/error.py	2026-01-12 02:51:17.000000000 +0000
-+++ renpy-source/renpy/error.py	2026-06-30 17:05:17.171548400 +0100
+diff -Naur --no-dereference -x __pycache__ -x '*.pyc' -x '*.pyo' -x .git -x '*.orig' -x '*.rej' -x tmp -x build -x '*.so' -x libhydrogen -x Setup -x Setup.tfd -x stylesets.py -x styleclass.pyx -x 'style_*functions.pyx' -x styleconstants.pxd -x '*.rpyc' -x '*.rpymc' -x vc_version.py .renpy-pristine/renpy/error.py renpy-source/renpy/error.py
+--- .renpy-pristine/renpy/error.py	2026-11-27 01:17:25.000000000 +0000
++++ renpy-source/renpy/error.py	2026-12-23 14:02:56.341270900 +0000
 @@ -1712,6 +1712,16 @@
      te.simple = simple.getvalue()
      te.full = full.getvalue()
@@ -301,9 +384,9 @@ diff -Naur -x __pycache__ -x '*.pyc' -x '*.pyo' -x .git -x '*.orig' -x '*.rej' -
      # Inside of the file, which may not be openable.
      try:
          f, te.traceback_fn = open_error_file("traceback.txt", "w")
-diff -Naur -x __pycache__ -x '*.pyc' -x '*.pyo' -x .git -x '*.orig' -x '*.rej' -x tmp -x build -x '*.so' .renpy-pristine/renpy/exports/restartexports.py renpy-source/renpy/exports/restartexports.py
---- .renpy-pristine/renpy/exports/restartexports.py	2026-01-12 02:51:17.000000000 +0000
-+++ renpy-source/renpy/exports/restartexports.py	2026-07-03 15:30:55.806043800 +0100
+diff -Naur --no-dereference -x __pycache__ -x '*.pyc' -x '*.pyo' -x .git -x '*.orig' -x '*.rej' -x tmp -x build -x '*.so' -x libhydrogen -x Setup -x Setup.tfd -x stylesets.py -x styleclass.pyx -x 'style_*functions.pyx' -x styleconstants.pxd -x '*.rpyc' -x '*.rpymc' -x vc_version.py .renpy-pristine/renpy/exports/restartexports.py renpy-source/renpy/exports/restartexports.py
+--- .renpy-pristine/renpy/exports/restartexports.py	2026-11-27 01:17:25.000000000 +0000
++++ renpy-source/renpy/exports/restartexports.py	2026-12-23 14:02:56.366031800 +0000
 @@ -124,6 +124,21 @@
          terminates.
      """
@@ -326,9 +409,9 @@ diff -Naur -x __pycache__ -x '*.pyc' -x '*.pyo' -x .git -x '*.orig' -x '*.rej' -
      if save and (renpy.store._quit_slot is not None):
          renpy.loadsave.save(renpy.store._quit_slot, getattr(renpy.store, "save_name", ""))
  
-diff -Naur -x __pycache__ -x '*.pyc' -x '*.pyo' -x .git -x '*.orig' -x '*.rej' -x tmp -x build -x '*.so' .renpy-pristine/renpy/gl2/assimp.py renpy-source/renpy/gl2/assimp.py
---- .renpy-pristine/renpy/gl2/assimp.py	1970-01-01 01:00:00.000000000 +0100
-+++ renpy-source/renpy/gl2/assimp.py	2026-06-30 17:05:17.176885800 +0100
+diff -Naur --no-dereference -x __pycache__ -x '*.pyc' -x '*.pyo' -x .git -x '*.orig' -x '*.rej' -x tmp -x build -x '*.so' -x libhydrogen -x Setup -x Setup.tfd -x stylesets.py -x styleclass.pyx -x 'style_*functions.pyx' -x styleconstants.pxd -x '*.rpyc' -x '*.rpymc' -x vc_version.py .renpy-pristine/renpy/gl2/assimp.py renpy-source/renpy/gl2/assimp.py
+--- .renpy-pristine/renpy/gl2/assimp.py	1970-01-01 00:00:00.000000000 +0000
++++ renpy-source/renpy/gl2/assimp.py	2026-12-23 14:02:56.374536300 +0000
 @@ -0,0 +1,40 @@
 +# Switch port stub for renpy.gl2.assimp.
 +#
@@ -370,22 +453,31 @@ diff -Naur -x __pycache__ -x '*.pyc' -x '*.pyo' -x .git -x '*.orig' -x '*.rej' -
 +        raise NotImplementedError(
 +            "3D models (assimp / glTF) are not supported on the Switch port of Ren'Py."
 +        )
-diff -Naur -x __pycache__ -x '*.pyc' -x '*.pyo' -x .git -x '*.orig' -x '*.rej' -x tmp -x build -x '*.so' .renpy-pristine/renpy/gl2/gl2draw.pyx renpy-source/renpy/gl2/gl2draw.pyx
---- .renpy-pristine/renpy/gl2/gl2draw.pyx	2026-05-03 02:45:34.000000000 +0100
-+++ renpy-source/renpy/gl2/gl2draw.pyx	2026-06-30 17:05:17.183907400 +0100
-@@ -373,7 +373,10 @@
+diff -Naur --no-dereference -x __pycache__ -x '*.pyc' -x '*.pyo' -x .git -x '*.orig' -x '*.rej' -x tmp -x build -x '*.so' -x libhydrogen -x Setup -x Setup.tfd -x stylesets.py -x styleclass.pyx -x 'style_*functions.pyx' -x styleconstants.pxd -x '*.rpyc' -x '*.rpymc' -x vc_version.py .renpy-pristine/renpy/gl2/gl2draw.pyx renpy-source/renpy/gl2/gl2draw.pyx
+--- .renpy-pristine/renpy/gl2/gl2draw.pyx	2026-11-27 01:17:25.000000000 +0000
++++ renpy-source/renpy/gl2/gl2draw.pyx	2026-12-23 14:24:48.253581600 +0000
+@@ -471,7 +471,10 @@
  
-         pwidth, pheight = self.select_physical_size(physical_size)
- 
--        if renpy.android or renpy.ios:
-+        if renpy.android or renpy.ios or renpy.switch:
+         if test_window_size is not None:
+             fullscreen = False
+-        elif renpy.android or renpy.ios:
++        elif renpy.android or renpy.ios or renpy.switch:
 +            # Switch has no windowing system; it must run fullscreen. Forcing it
 +            # here (not via the preference) means a persisted windowed pref can't
 +            # leave the app in a broken windowed/composited swapchain state.
              fullscreen = True
          elif renpy.emscripten:
              fullscreen = False
-@@ -972,6 +975,12 @@
+@@ -871,7 +874,7 @@
+ 
+         if renpy.emscripten:
+             fullscreen = False
+-        elif renpy.android or renpy.ios:
++        elif renpy.android or renpy.ios or renpy.switch:
+             fullscreen = True
+ 
+         if renpy.game.preferences.physical_size:
+@@ -1317,6 +1320,12 @@
  
          try:
              pygame.display.flip()
@@ -398,19 +490,25 @@ diff -Naur -x __pycache__ -x '*.pyc' -x '*.pyo' -x .git -x '*.orig' -x '*.rej' -
          except pygame.error as e:
              renpy.display.log.write("Flip failed %r", e)
              renpy.game.interface.display_reset = True
-diff -Naur -x __pycache__ -x '*.pyc' -x '*.pyo' -x .git -x '*.orig' -x '*.rej' -x tmp -x build -x '*.so' .renpy-pristine/renpy/loader.py renpy-source/renpy/loader.py
---- .renpy-pristine/renpy/loader.py	2026-05-15 13:54:09.000000000 +0100
-+++ renpy-source/renpy/loader.py	2026-07-03 22:40:31.738235900 +0100
-@@ -32,6 +32,8 @@
+diff -Naur --no-dereference -x __pycache__ -x '*.pyc' -x '*.pyo' -x .git -x '*.orig' -x '*.rej' -x tmp -x build -x '*.so' -x libhydrogen -x Setup -x Setup.tfd -x stylesets.py -x styleclass.pyx -x 'style_*functions.pyx' -x styleconstants.pxd -x '*.rpyc' -x '*.rpymc' -x vc_version.py .renpy-pristine/renpy/loader.py renpy-source/renpy/loader.py
+--- .renpy-pristine/renpy/loader.py	2026-11-27 01:17:25.000000000 +0000
++++ renpy-source/renpy/loader.py	2026-12-24 02:27:11.537963200 +0000
+@@ -27,10 +27,14 @@
+ import threading
+ import zlib
+ import re
++import posixpath
+ import io
  import unicodedata
  import time
  import pathlib
 +import zipfile
 +import struct
++import sys
  
- from renpy.pygame.rwobject import RWopsIO
+ from renpy.pygame.iostream import IOPath, IOBuffer, IOSubFile
  
-@@ -104,6 +106,124 @@
+@@ -99,10 +103,533 @@
          split_apks.append(apks[-1])
  
  
@@ -446,6 +544,32 @@ diff -Naur -x __pycache__ -x '*.pyc' -x '*.pyo' -x .git -x '*.orig' -x '*.rej' -
 +        # entry map under `info` as well (same prefix-stripped keys open()/list() use).
 +        self.info = self.entries
 +
++        # Files BESIDE the game root, i.e. under its parent but outside it ("CHIP/x"
++        # for prefix "X/autorun/game/" holding "X/autorun/CHIP/x"). On a PC these
++        # sit next to the game folder, under config.basedir, and some games read
++        # them with paths like "../CHIP/x".
++        self.outer = {}
++        self.outer_dirs = {""}
++        if prefix:
++            parent = prefix.rstrip("/").rpartition("/")[0]
++            parent = parent + "/" if parent else ""
++            for zi in self.zf.infolist():
++                name = zi.filename
++                if not name.startswith(parent) or name.startswith(prefix):
++                    continue
++                rel = name[len(parent):]
++                # Not the engine a desktop build bundles beside game/ (renpy/, lib/):
++                # it must never shadow this Ren'Py.
++                if rel.split("/", 1)[0] in ("renpy", "lib"):
++                    continue
++                if name.endswith("/"):
++                    self.outer_dirs.add(rel.rstrip("/"))
++                    continue
++                self.outer[rel] = zi
++                parts = rel.split("/")
++                for i in range(1, len(parts)):
++                    self.outer_dirs.add("/".join(parts[:i]))
++
 +    def list(self):
 +        return list(self.entries)
 +
@@ -463,19 +587,75 @@ diff -Naur -x __pycache__ -x '*.pyc' -x '*.pyo' -x .git -x '*.orig' -x '*.rej' -
 +        zi = self.entries.get(name)
 +        if zi is None:
 +            raise IOError("not in archive: " + name)
++        return self._open_zipinfo(zi, name)
++
++    def open_outer(self, name):
++        """Opens a file beside the game root (see `outer`)."""
++        zi = self.outer.get(name)
++        if zi is None:
++            raise IOError("not in archive: " + name)
++        return self._open_zipinfo(zi, name)
++
++    def _open_zipinfo(self, zi, name):
 +
 +        if zi.compress_type == zipfile.ZIP_STORED:
 +            # Uncompressed (the case for Android .apk assets): hand back a seekable
 +            # window straight into the archive file — no decompression, low memory,
 +            # the same trick Ren'Py uses to read .rpa archives.
 +            off = self._data_offset(zi)
-+            return io.BufferedReader(RWopsIO(self.path, "rb", base=off, length=zi.file_size))
++            return io.BufferedReader(IOSubFile(self.path, base=off, length=zi.file_size, name=name))
 +
 +        # Compressed (typical desktop .zip): decompress the whole entry into memory,
 +        # which is seekable. (Larger files pay a RAM cost here; see the loose-file
 +        # v1 note. Repacking a game's zip as "stored" avoids it.)
 +        data = self.zf.read(zi)
-+        return io.BufferedReader(RWopsIO.from_buffer(data, name=name))
++        return io.BufferedReader(IOBuffer(data, name=name))
++
++    def nested_archive_source(self, name):
++        """
++        Describe how to read the data of a .rpa archive stored inside this apk/zip,
++        for load_from_archive(). For a STORED entry we return a window into the outer
++        archive file ("window", outer_path, base_offset) so a file inside the .rpa can
++        be read with a plain seekable IOSubFile at base_offset + its in-rpa offset — no
++        decompression, low memory. For a DEFLATED entry there is no contiguous region,
++        so we decompress the whole .rpa once and return ("buffer", bytes).
++        """
++        zi = self.entries.get(name)
++        if zi is None:
++            raise IOError("not in archive: " + name)
++
++        if zi.compress_type == zipfile.ZIP_STORED:
++            return ("window", self.path, self._data_offset(zi))
++
++        return ("buffer", self.zf.read(zi))
++
++    def is_stored(self, name):
++        zi = self.entries.get(name)
++        return (zi is not None) and (zi.compress_type == zipfile.ZIP_STORED)
++
++    def extract_to(self, name, dest, chunk=1 << 20, progress=None):
++        """
++        Stream-decompress entry `name` to filesystem path `dest` in chunks (low memory;
++        for a big compressed .rpa we must not hold it all in RAM). `progress`, if given,
++        is called as progress(bytes_done, total). Writes to dest+'.part' then renames.
++        """
++        zi = self.entries.get(name)
++        if zi is None:
++            raise IOError("not in archive: " + name)
++
++        total = zi.file_size
++        done = 0
++        tmp = dest + ".part"
++        with self.zf.open(zi) as src, open(tmp, "wb") as out:
++            while True:
++                buf = src.read(chunk)
++                if not buf:
++                    break
++                out.write(buf)
++                done += len(buf)
++                if progress is not None:
++                    progress(done, total)
++        os.replace(tmp, dest)
 +
 +
 +def find_switch_archive():
@@ -509,6 +689,11 @@ diff -Naur -x __pycache__ -x '*.pyc' -x '*.pyo' -x .git -x '*.orig' -x '*.rej' -
 +    apks.append(apk)
 +    game_apks.append(apk)
 +
++    global _switch_outer_apk
++    if apk.outer:
++        _switch_outer_apk = apk
++    print("[switch] %d file(s) beside the game root in the archive" % len(apk.outer))
++
 +    # An .apk build x-prefixes every path component, so leave it OUT of split_apks
 +    # to have the loader apply/strip the "x-". A desktop .zip stores real names, so
 +    # put it IN split_apks to skip the "x-" handling.
@@ -528,14 +713,336 @@ diff -Naur -x __pycache__ -x '*.pyc' -x '*.pyo' -x .git -x '*.orig' -x '*.rej' -
 +    lower_map.clear()
 +    tree.clear()
 +
++    # renpy.importer.RenpyImporter builds its module index once, on the first import
++    # after init_importer() -- which on Switch is before this mount, so the index held
++    # no game files and game-bundled packages (e.g. socketio next to the scripts)
++    # failed with ModuleNotFoundError. Drop it so it is rebuilt with the archive.
++    _switch_invalidate_import_caches()
++
 +    print("[switch] mounted game archive %r (kind=%s, root=%r, %d files)" % (
 +        path, kind, root, len(apk.entries)))
++
++    _switch_install_fs_hooks()
++
++
++# ---------------------------------------------------------------------------
++# Switch: game code that reads its own files with plain Python I/O.
++#
++# Some games open files under config.gamedir directly (open(), os.path.exists,
++# os.listdir ...) instead of through renpy.open_file(). On Switch that fails twice:
++#   1. "romfs:/Contents/game/x" doesn't start with "/", so posixpath treats it as
++#      relative and abspath()/join() prefix the cwd (romfs:/Contents) again:
++#      "romfs:/Contents/romfs:/Contents/game/x".
++#   2. The game's files live inside the mounted .zip/.apk, not on disk.
++# So: device paths ("name:/...") count as absolute, and read-only access from game
++# code (never from renpy.* itself, so the loader can't recurse into these hooks) to
++# a path under the game directory that isn't on disk is served by the loader.
++# ---------------------------------------------------------------------------
++
++_switch_dev_re = re.compile(r"^[A-Za-z0-9_]+:/")
++_switch_dev_re_b = re.compile(rb"^[A-Za-z0-9_]+:/")
++_switch_hooks_installed = False
++_switch_game_tree = None          # (set of files, dict dir -> set of children), game-relative
++_switch_logged = set()
++
++
++def _switch_isdev(p):
++    try:
++        p = os.fspath(p)
++    except TypeError:
++        return False
++    if isinstance(p, bytes):
++        return bool(_switch_dev_re_b.match(p))
++    return isinstance(p, str) and bool(_switch_dev_re.match(p))
++
++
++_switch_inner_dev_re = re.compile(r"/([A-Za-z0-9_]+:/)")
++
++
++def _switch_repair(path):
++    """A device path glued onto another ("romfs:/Contents/romfs:/Contents/game/x",
++    from pathlib, realpath or string concatenation) -> the last device path. Logs the
++    first repair per caller with the game file/line that asked."""
++    try:
++        p = os.fspath(path)
++    except TypeError:
++        return path
++    if not isinstance(p, str):
++        return path
++    m = None
++    for m in _switch_inner_dev_re.finditer(p):
++        pass
++    if m is None:
++        return path
++    fixed = p[m.start(1):]
++    try:
++        f = sys._getframe(2)
++        where = "%s:%d" % (f.f_code.co_filename, f.f_lineno)
++    except Exception:
++        where = "?"
++    if ("repair", where) not in _switch_logged:
++        _switch_logged.add(("repair", where))
++        print("[switch] repaired doubled path %r -> %r (from %s)" % (p, fixed, where))
++    return fixed
++
++
++def _switch_from_game_code(depth=2):
++    """True when the hooked call came from outside Ren'Py (game scripts / modules)."""
++    try:
++        f = sys._getframe(depth)
++    except ValueError:
++        return False
++    name = f.f_globals.get("__name__", "") or ""
++    return not (name == "renpy" or name.startswith("renpy.") or name.startswith("posixpath")
++                or name.startswith("genericpath") or name.startswith("os"))
++
++
++def _switch_game_rel(path):
++    """Game-relative name ("content/project.json") for a path under config.gamedir
++    that does not exist on disk, else None."""
++    try:
++        path = os.fspath(path)
++    except TypeError:
++        return None
++    if not isinstance(path, str):
++        return None
++    gamedir = getattr(renpy.config, "gamedir", None)
++    if not gamedir:
++        return None
++    full = os.path.normpath(os.path.abspath(path)).replace("\\", "/")
++    gd = os.path.normpath(gamedir).replace("\\", "/").rstrip("/")
++    if full == gd:
++        return ""
++    if not full.startswith(gd + "/"):
++        return None
++    return full[len(gd) + 1:]
++
++
++_switch_outer_apk = None          # mounted archive with files beside the game root
++
++
++def _switch_outer_rel(path):
++    """Name relative to config.basedir ("CHIP/KNOWN_WARDS") for a path beside the game
++    folder that the mounted archive holds (file or directory), else None."""
++    if _switch_outer_apk is None:
++        return None
++    try:
++        path = os.fspath(path)
++    except TypeError:
++        return None
++    if not isinstance(path, str):
++        return None
++    basedir = getattr(renpy.config, "basedir", None)
++    if not basedir:
++        return None
++    full = posixpath.normpath(path.replace("\\", "/"))
++    bd = posixpath.normpath(basedir.replace("\\", "/")).rstrip("/")
++    if not full.startswith(bd + "/"):
++        return None
++    rel = full[len(bd) + 1:]
++    if rel in _switch_outer_apk.outer or rel in _switch_outer_apk.outer_dirs:
++        return rel
++    return None
++
++
++def _switch_tree():
++    global _switch_game_tree
++    if _switch_game_tree is None:
++        files = set()
++        dirs = {"": set()}
++        try:
++            for _d, name in listdirfiles(common=False, game=True):
++                name = name.replace("\\", "/")
++                files.add(name)
++                parts = name.split("/")
++                for i in range(len(parts)):
++                    parent = "/".join(parts[:i])
++                    dirs.setdefault(parent, set()).add(parts[i])
++                    if i < len(parts) - 1:
++                        dirs.setdefault("/".join(parts[:i + 1]), set())
++        except Exception:
++            renpy.display.log.exception()
++        _switch_game_tree = (files, dirs)
++    return _switch_game_tree
++
++
++def _switch_note(what, path, rel):
++    key = (what, rel)
++    if key not in _switch_logged:
++        _switch_logged.add(key)
++        print("[switch] game code %s %r -> archive %r" % (what, path, rel))
++
++
++def _switch_install_fs_hooks():
++    global _switch_hooks_installed
++    if _switch_hooks_installed or sys.platform != "horizon":
++        return
++    _switch_hooks_installed = True
++
++    import builtins
++    import posixpath
++
++    # --- 1. device paths are absolute
++    o_isabs, o_join, o_abspath, o_realpath = posixpath.isabs, posixpath.join, posixpath.abspath, posixpath.realpath
++
++    def isabs(s):
++        return _switch_isdev(s) or o_isabs(s)
++
++    def join(a, *p):
++        rv = a
++        for b in p:
++            rv = b if _switch_isdev(b) else o_join(rv, b)
++        return o_join(rv) if rv is a else rv
++
++    def abspath(path):
++        if _switch_isdev(path):
++            return posixpath.normpath(path)
++        return o_abspath(path)
++
++    def realpath(path, *args, **kwargs):
++        if _switch_isdev(path):
++            return posixpath.normpath(path)
++        return o_realpath(path, *args, **kwargs)
++
++    posixpath.isabs, posixpath.join, posixpath.abspath, posixpath.realpath = isabs, join, abspath, realpath
++
++    # --- 2. game files read through plain Python I/O
++    o_open, o_exists, o_isfile, o_isdir, o_listdir = builtins.open, posixpath.exists, posixpath.isfile, posixpath.isdir, os.listdir
++
++    def sw_open(file, mode="r", buffering=-1, encoding=None, errors=None, newline=None, closefd=True, opener=None):
++        if isinstance(file, (str, os.PathLike)) and _switch_from_game_code():
++            file = _switch_repair(file)
++        if (isinstance(file, (str, os.PathLike)) and not any(c in mode for c in "wax+")
++                and _switch_from_game_code() and not o_exists(file)):
++            rel = _switch_game_rel(file)
++            if rel and rel in _switch_tree()[0]:
++                _switch_note("open", os.fspath(file), rel)
++                f = load(rel, tl=False)
++                if "b" in mode:
++                    return f
++                return io.TextIOWrapper(f, encoding=encoding or "utf-8", errors=errors, newline=newline)
++            if rel is not None:
++                print("[switch] game code open %r: not on disk or in the archive (%r)" % (os.fspath(file), rel))
++            orel = _switch_outer_rel(file)
++            if orel is not None and orel in _switch_outer_apk.outer:
++                _switch_note("open (beside game/)", os.fspath(file), orel)
++                f = _switch_outer_apk.open_outer(orel)
++                if "b" in mode:
++                    return f
++                return io.TextIOWrapper(f, encoding=encoding or "utf-8", errors=errors, newline=newline)
++        return o_open(file, mode, buffering, encoding, errors, newline, closefd, opener)
++
++    def exists(path):
++        if _switch_from_game_code():
++            path = _switch_repair(path)
++        if o_exists(path):
++            return True
++        if not _switch_from_game_code():
++            return False
++        if _switch_outer_rel(path) is not None:
++            return True
++        rel = _switch_game_rel(path)
++        if rel is None:
++            return False
++        files, dirs = _switch_tree()
++        return rel in files or rel in dirs
++
++    def isfile(path):
++        if _switch_from_game_code():
++            path = _switch_repair(path)
++        if o_isfile(path):
++            return True
++        if not _switch_from_game_code():
++            return False
++        orel = _switch_outer_rel(path)
++        if orel is not None and orel in _switch_outer_apk.outer:
++            return True
++        rel = _switch_game_rel(path)
++        return rel is not None and rel in _switch_tree()[0]
++
++    def isdir(path):
++        if _switch_from_game_code():
++            path = _switch_repair(path)
++        if o_isdir(path):
++            return True
++        if not _switch_from_game_code():
++            return False
++        orel = _switch_outer_rel(path)
++        if orel is not None and orel in _switch_outer_apk.outer_dirs:
++            return True
++        rel = _switch_game_rel(path)
++        return rel is not None and rel in _switch_tree()[1]
++
++    def listdir(path="."):
++        if not _switch_from_game_code() or isinstance(path, (bytes, int)):
++            return o_listdir(path)
++        path = _switch_repair(path)
++        rel = _switch_game_rel(path)
++        if rel is None or o_isdir(path):
++            return o_listdir(path)
++        dirs = _switch_tree()[1]
++        if rel not in dirs:
++            return o_listdir(path)     # raises the usual FileNotFoundError
++        _switch_note("listdir", os.fspath(path), rel)
++        return sorted(dirs[rel])
++
++    builtins.open = sw_open
++    io.open = sw_open
++
++    # Game code doesn't see builtins.open: renpy.compat takes its own reference at
++    # import (open = builtins.open), renpy.minstore re-exports it, and every store
++    # gets a copy, all before this archive is mounted. Rebind those, or game-code
++    # open() never reaches sw_open. (Stores are written with dict.__setitem__ so
++    # Ren'Py's change tracking doesn't record it; this is part of the baseline.)
++    try:
++        import renpy.compat as compat
++        for mod in (compat, renpy.minstore):
++            if getattr(mod, "open", None) is o_open:
++                mod.open = sw_open
++        if getattr(compat, "compat_open", None) is o_open:
++            compat.compat_open = sw_open
++        rebound = 0
++        for d in renpy.python.store_dicts.values():
++            if dict.get(d, "open") is o_open:
++                dict.__setitem__(d, "open", sw_open)
++                rebound += 1
++        print("[switch] game-code open() routed through the archive hooks (%d stores)" % rebound)
++    except Exception:
++        renpy.display.log.exception()
++    posixpath.exists, posixpath.isfile, posixpath.isdir = exists, isfile, isdir
++    os.listdir = listdir
++    print("[switch] file hooks: device paths absolute; game-code reads of %s served from the archive"
++          % getattr(renpy.config, "gamedir", "?"))
++
++
++def _switch_invalidate_import_caches():
++    try:
++        import importlib
++        importlib.invalidate_caches()
++    except Exception:
++        pass
++
 +
 +
  # Files on disk should be checked before archives. Otherwise, among
  # other things, using a new version of bytecode.rpyb will break.
  archives = []
-@@ -249,6 +369,9 @@
+ 
++# Switch: .rpa archives that live INSIDE a mounted apk/zip (desktop releases pack the
++# game into .rpa files, which our loader would otherwise treat as opaque blobs). These
++# let index_archives() and load_from_archive() read a nested .rpa through the apk layer
++# rather than the filesystem.
++#   switch_nested_apk:    arc_files `fn` (game-relative .rpa name) -> (apk, apk_relative_name)
++#   switch_nested_source: `fn` -> ("window", outer_path, base_off) for a STORED .rpa
++#                          (cheap seekable window into the outer archive), or
++#                          ("buffer", bytes) for a DEFLATED one (decompressed once).
++switch_nested_apk: dict = {}
++switch_nested_source: dict = {}
++
+ # A map from lower-case filename to regular-case filename.
+ lower_map: dict[str, str] = {}
+ 
+@@ -245,6 +772,9 @@
      if renpy.android:
          find_apks()
  
@@ -545,7 +1052,126 @@ diff -Naur -x __pycache__ -x '*.pyc' -x '*.pyo' -x .git -x '*.orig' -x '*.rej' -
      for _dir, fn in listdirfiles():
          lower_map[unicodedata.normalize("NFC", fn.lower())] = fn
  
-@@ -394,8 +517,13 @@
+@@ -261,8 +791,31 @@
+ 
+     archives.clear()
+     renpy.config.archives.clear()
++    switch_nested_source.clear()
+ 
+     for stem, ext, fn in arc_files:
++        # Switch: a .rpa that lives inside a mounted apk/zip is opened through the apk
++        # layer (a seekable window into the outer archive) rather than the filesystem.
++        nested = switch_nested_apk.get(fn)
++        if nested is not None:
++            apk, apkrel = nested
++            f = apk.open(apkrel)
++            try:
++                peek, handlers = archive_handlers.spec(ext)
++                file_header = f.read(peek)
++                for header, handler in handlers:
++                    if not file_header.startswith(header):
++                        continue
++                    f.seek(0, 0)
++                    index = handler.read_index(f)
++                    archives.append((fn, index))
++                    switch_nested_source[fn] = apk.nested_archive_source(apkrel)
++                    break
++            finally:
++                f.close()
++            renpy.config.archives.append(stem)
++            continue
++
+         with open(fn, "rb") as f:
+             peek, handlers = archive_handlers.spec(ext)
+             file_header = f.read(peek)
+@@ -278,6 +831,11 @@
+ 
+         renpy.config.archives.append(stem)
+ 
++    if renpy.switch:
++        # .py modules inside (nested) archives join game_files only now; rebuild
++        # the import index (see find_switch_archive).
++        _switch_invalidate_import_caches()
++
+ 
+ def walkdir(path, elide=None):
+     if elide is None:
+@@ -370,6 +928,45 @@
+         i(add, seen)
+ 
+ 
++def _switch_cache_nested_rpa(apk, apkrel, gamerel):
++    """
++    Decompress a DEFLATE-compressed .rpa that lives inside the mounted zip to a cache
++    file on the SD card (once), and return its filesystem path so it can be used as a
++    normal on-disk archive. Returns None on failure. The cache lives next to the game
++    archive under .rpacache/<archive-stem>/, keyed so re-launches reuse it.
++    """
++    zi = apk.entries.get(apkrel)
++    if zi is None:
++        return None
++
++    base = os.path.basename(apk.path)
++    arc_stem = base.rsplit(".", 1)[0] if "." in base else base
++    cache_dir = "/".join([os.path.dirname(apk.path), ".rpacache", arc_stem])
++    cache = cache_dir + "/" + gamerel
++
++    try:
++        if os.path.exists(cache) and os.path.getsize(cache) == zi.file_size:
++            return cache            # already extracted on a previous launch
++    except OSError:
++        pass
++
++    try:
++        os.makedirs(os.path.dirname(cache), exist_ok=True)
++        print("[switch] extracting nested archive '%s' (%.0f MB, one time) -> %s" % (
++            gamerel, zi.file_size / 1e6, cache)); sys.stdout.flush()
++        _last = [0]
++        def _prog(done, total):
++            if done - _last[0] >= (512 << 20) or done >= total:
++                _last[0] = done
++                print("[switch]   ...%d / %d MB" % (done >> 20, total >> 20)); sys.stdout.flush()
++        apk.extract_to(apkrel, cache, progress=_prog)
++        return cache
++    except Exception as e:
++        print("[switch] nested-archive extract failed for '%s': %r" % (gamerel, e))
++        sys.stdout.flush()
++        return None
++
++
+ def scandirfiles_from_apk(add, seen):
+     """
+     Scans apks and fills out game_files and common_files.
+@@ -382,16 +979,42 @@
+             files = game_files
+ 
+         for f in apk.list():
++            apkrel = f
+             # Strip off the "x-" in front of each filename, which is there
+             # to ensure that aapt actually includes every file.
+             if apk not in split_apks:
+                 f = "/".join(i[2:] for i in f.split("/"))
+ 
++            # A .rpa (or other archive) packed inside the apk/zip — common in desktop
++            # releases — is registered as an archive to be indexed and read, not added as
++            # an opaque file. Its contents are surfaced into game_files later by
++            # scandirfiles_from_archives.
++            stem, _dot, ext = f.rpartition(".")
++            if _dot and ("." + ext) in archive_handlers.exts:
++                if apk.is_stored(apkrel):
++                    # Uncompressed inside the apk (typical for .apk assets): read it in
++                    # place via a seekable window into the outer archive — no extraction.
++                    arc_files.append((stem, "." + ext, f))
++                    switch_nested_apk[f] = (apk, apkrel)
++                else:
++                    # Compressed inside the zip (typical desktop release): we can't seek
++                    # into a deflate stream, so decompress it once to an SD cache file and
++                    # use that as a normal on-disk archive.
++                    cache = _switch_cache_nested_rpa(apk, apkrel, f)
++                    if cache is not None:
++                        arc_files.append((stem, "." + ext, cache))
++                continue
++
              add(None, f, files, seen)
  
  
@@ -561,7 +1187,7 @@ diff -Naur -x __pycache__ -x '*.pyc' -x '*.pyo' -x .git -x '*.orig' -x '*.rej' -
  
  
  def scandirfiles_from_remote_file(add, seen):
-@@ -441,7 +569,7 @@
+@@ -437,7 +1060,7 @@
          else:
              files = game_files
  
@@ -570,7 +1196,60 @@ diff -Naur -x __pycache__ -x '*.pyc' -x '*.pyo' -x .git -x '*.orig' -x '*.rej' -
  
          for j in walkdir(i):
              # Use rpartition as much faster than pathlib and splitext.
-@@ -632,8 +760,10 @@
+@@ -547,6 +1170,23 @@
+ file_open_callbacks.append(load_from_filesystem)
+ 
+ 
++def _archive_segment_rwops(afn, offset, dlen, name):
++    """
++    Open one (offset, length) segment of archive `afn`. For a .rpa nested inside a
++    Switch apk/zip, read it through the apk — a seekable window into the outer archive
++    for a STORED .rpa, or its decompressed bytes for a DEFLATED one — instead of the
++    filesystem.
++    """
++    src = switch_nested_source.get(afn)
++    if src is None:
++        return IOSubFile(afn, base=offset, length=dlen, name=name)
++    if src[0] == "window":
++        _kind, path, base = src
++        return IOSubFile(path, base=base + offset, length=dlen, name=name)
++    # ("buffer", bytes)
++    return IOBuffer(src[1][offset:offset + dlen], name=name)
++
++
+ def load_from_archive(name):
+     """
+     Returns an open python file object of the given type from an archive file.
+@@ -560,11 +1200,27 @@
+         if len(index[name]) == 1 and len(index[name][0]) == 2:
+             offset, dlen = index[name][0]
+ 
+-            stream = IOSubFile(afn, base=offset, length=dlen, name=name)
++            stream = _archive_segment_rwops(afn, offset, dlen, name)
+             return io.BufferedReader(stream)
+ 
+         # Compatibility path.
+         parts: list[bytes] = []
++
++        # Switch: a .rpa nested in an apk/zip isn't on the filesystem.
++        if afn in switch_nested_source:
++            for t in index[name]:
++                if len(t) == 1:
++                    parts.append(t[0])
++                else:
++                    offset, dlen = t
++                    seg = _archive_segment_rwops(afn, offset, dlen, name)
++                    try:
++                        parts.append(seg.read())
++                    finally:
++                        seg.close()
++
++            return io.BufferedReader(IOBuffer(b"".join(parts), name=name))
++
+         with open(afn, "rb") as f:
+             for t in index[name]:
+                 if len(t) == 1:
+@@ -600,8 +1256,10 @@
      return None
  
  
@@ -583,7 +1262,7 @@ diff -Naur -x __pycache__ -x '*.pyc' -x '*.pyo' -x .git -x '*.orig' -x '*.rej' -
  
  
  def load_from_remote_file(name):
-@@ -773,7 +903,7 @@
+@@ -831,11 +1489,27 @@
      path = lower_map.get(unicodedata.normalize("NFC", path.lower()), path)
  
      for d in renpy.config.searchpath:
@@ -592,10 +1271,30 @@ diff -Naur -x __pycache__ -x '*.pyc' -x '*.pyo' -x .git -x '*.orig' -x '*.rej' -
  
          if os.path.isfile(fn):
              return fn
-diff -Naur -x __pycache__ -x '*.pyc' -x '*.pyo' -x .git -x '*.orig' -x '*.rej' -x tmp -x build -x '*.so' .renpy-pristine/renpy/loadsave.py renpy-source/renpy/loadsave.py
---- .renpy-pristine/renpy/loadsave.py	2026-01-12 02:51:17.000000000 +0000
-+++ renpy-source/renpy/loadsave.py	2026-07-01 15:21:44.041729200 +0100
-@@ -370,7 +370,7 @@
+ 
++    # Switch: a file beside the game folder inside the mounted archive ("../CHIP/x").
++    if _switch_outer_apk is not None:
++        tried = []
++        for d in renpy.config.searchpath:
++            fn = posixpath.normpath(os.path.join(d, path) if d.startswith("romfs:") else os.path.join(renpy.config.basedir, d, path))
++            rel = _switch_outer_rel(fn)
++            if rel is not None and rel in _switch_outer_apk.outer:
++                if ("transpath", path) not in _switch_logged:
++                    _switch_logged.add(("transpath", path))
++                    print("[switch] %r -> %r (beside game/ in the archive)" % (path, fn))
++                return fn
++            tried.append((fn, rel))
++        if path.startswith("../") and ("transpath-miss", path) not in _switch_logged:
++            _switch_logged.add(("transpath-miss", path))
++            print("[switch] %r not found beside game/: tried %r (basedir %r)" % (path, tried, renpy.config.basedir))
++
+ 
+ def transfn(name: bytes | str) -> str:
+     """
+diff -Naur --no-dereference -x __pycache__ -x '*.pyc' -x '*.pyo' -x .git -x '*.orig' -x '*.rej' -x tmp -x build -x '*.so' -x libhydrogen -x Setup -x Setup.tfd -x stylesets.py -x styleclass.pyx -x 'style_*functions.pyx' -x styleconstants.pxd -x '*.rpyc' -x '*.rpymc' -x vc_version.py .renpy-pristine/renpy/loadsave.py renpy-source/renpy/loadsave.py
+--- .renpy-pristine/renpy/loadsave.py	2026-11-27 01:17:25.000000000 +0000
++++ renpy-source/renpy/loadsave.py	2026-12-23 14:02:56.578983000 +0000
+@@ -466,7 +466,7 @@
  
      autosave_not_running.clear()
  
@@ -604,7 +1303,7 @@ diff -Naur -x __pycache__ -x '*.pyc' -x '*.pyo' -x .git -x '*.orig' -x '*.rej' -
          autosave_thread = threading.Thread(target=autosave_thread_function, args=(take_screenshot,))
          autosave_thread.daemon = True
          autosave_thread.start()
-@@ -605,7 +605,13 @@
+@@ -701,7 +701,13 @@
  
      c = get_cache(filename)
  
@@ -619,10 +1318,10 @@ diff -Naur -x __pycache__ -x '*.pyc' -x '*.pyo' -x .git -x '*.orig' -x '*.rej' -
          return True
      else:
          return False
-diff -Naur -x __pycache__ -x '*.pyc' -x '*.pyo' -x .git -x '*.orig' -x '*.rej' -x tmp -x build -x '*.so' .renpy-pristine/renpy/log.py renpy-source/renpy/log.py
---- .renpy-pristine/renpy/log.py	2026-01-12 02:51:17.000000000 +0000
-+++ renpy-source/renpy/log.py	2026-06-30 17:05:17.208196200 +0100
-@@ -90,6 +90,13 @@
+diff -Naur --no-dereference -x __pycache__ -x '*.pyc' -x '*.pyo' -x .git -x '*.orig' -x '*.rej' -x tmp -x build -x '*.so' -x libhydrogen -x Setup -x Setup.tfd -x stylesets.py -x styleclass.pyx -x 'style_*functions.pyx' -x styleconstants.pxd -x '*.rpyc' -x '*.rpymc' -x vc_version.py .renpy-pristine/renpy/log.py renpy-source/renpy/log.py
+--- .renpy-pristine/renpy/log.py	2026-11-27 01:17:25.000000000 +0000
++++ renpy-source/renpy/log.py	2026-12-23 14:02:56.605307900 +0000
+@@ -84,6 +84,13 @@
          if self.file is False:
              return False
  
@@ -636,10 +1335,25 @@ diff -Naur -x __pycache__ -x '*.pyc' -x '*.pyo' -x .git -x '*.orig' -x '*.rej' -
          if renpy.macapp:
              return False
  
-diff -Naur -x __pycache__ -x '*.pyc' -x '*.pyo' -x .git -x '*.orig' -x '*.rej' -x tmp -x build -x '*.so' .renpy-pristine/renpy/main.py renpy-source/renpy/main.py
---- .renpy-pristine/renpy/main.py	2026-05-15 13:54:09.000000000 +0100
-+++ renpy-source/renpy/main.py	2026-07-03 22:41:04.827843900 +0100
-@@ -294,6 +294,15 @@
+@@ -261,8 +268,13 @@
+         except Exception:
+             callbacks = []
+ 
++        # Switch: LogFile.open() points Ren'Py's log at real stdout too, so copying the
++        # line into it as well printed every print() twice in renpy_switch.log.
++        to_log = not (getattr(renpy, "switch", False) and not renpy.config.log_to_stdout)
++
+         for l in lines[:-1]:
+-            self.log.write("%s", l)
++            if to_log:
++                self.log.write("%s", l)
+ 
+             for i in callbacks:
+                 try:
+diff -Naur --no-dereference -x __pycache__ -x '*.pyc' -x '*.pyo' -x .git -x '*.orig' -x '*.rej' -x tmp -x build -x '*.so' -x libhydrogen -x Setup -x Setup.tfd -x stylesets.py -x styleclass.pyx -x 'style_*functions.pyx' -x styleconstants.pxd -x '*.rpyc' -x '*.rpymc' -x vc_version.py .renpy-pristine/renpy/main.py renpy-source/renpy/main.py
+--- .renpy-pristine/renpy/main.py	2026-11-27 01:17:25.000000000 +0000
++++ renpy-source/renpy/main.py	2026-12-23 14:02:56.645151300 +0000
+@@ -289,6 +289,15 @@
          else:
              renpy.config.variants.insert(0, "large")  # type: ignore
  
@@ -655,7 +1369,59 @@ diff -Naur -x __pycache__ -x '*.pyc' -x '*.pyo' -x .git -x '*.orig' -x '*.rej' -
      else:
          renpy.config.variants.insert(0, "pc")  # type: ignore
  
-@@ -349,6 +358,11 @@
+@@ -308,6 +317,51 @@
+         renpy.game.build_info = {"info": {}}
+ 
+ 
++SWITCH_EXIT_FILE = "sdmc:/switch/exit_request"
++
++
++def switch_start_exit_request_watch():
++    """
++    Switch, development: a remote tool can't press HOME, so creating
++    sdmc:/switch/exit_request (e.g. over FTP) quits the game. A daemon thread
++    checks for it once a second, removes it, and has the main thread raise
++    QuitException -- Ren'Py's normal quit (persistent saved, then the loader's clean
++    exit to the HOME menu). That needs an interaction, so a request made while the
++    script is still loading takes effect once the game is up. A stale file from an
++    earlier run is removed here.
++    """
++
++    import threading
++
++    try:
++        os.remove(SWITCH_EXIT_FILE)
++    except OSError:
++        pass
++
++    def quit_now():
++        raise renpy.game.QuitException(relaunch=False, status=0)
++
++    def watch():
++        while True:
++            time.sleep(1.0)
++            if not os.path.exists(SWITCH_EXIT_FILE):
++                continue
++            try:
++                os.remove(SWITCH_EXIT_FILE)
++            except OSError:
++                pass
++            print("[switch] exit_request file found: quitting")
++            sys.stdout.flush()
++            while True:
++                try:
++                    renpy.exports.invoke_in_main_thread(quit_now)
++                    return
++                except Exception:
++                    time.sleep(0.5)  # Still in the init phase.
++
++    threading.Thread(target=watch, name="switch-exit-request", daemon=True).start()
++
++
+ def main():
+ 
+     gc.set_threshold(*renpy.config.gc_thresholds)
+@@ -344,6 +398,11 @@
      renpy.config.commondir = renpy.__main__.path_to_common(renpy.config.renpy_base)  # E1101 @UndefinedVariable
      renpy.config.searchpath = renpy.__main__.predefined_searchpath(renpy.config.commondir)  # E1101 @UndefinedVariable
  
@@ -667,7 +1433,17 @@ diff -Naur -x __pycache__ -x '*.pyc' -x '*.pyo' -x .git -x '*.orig' -x '*.rej' -
      # Load Ren'Py extensions.
      search = (renpy.config.renpy_base, *renpy.config.searchpath, os.path.join(renpy.config.gamedir, "libs"))
  
-@@ -400,7 +414,17 @@
+@@ -368,6 +427,9 @@
+ 
+     renpy.compat.ca.log_certificate_fallback()
+ 
++    if renpy.switch:
++        switch_start_exit_request_watch()
++
+     log_clock("Early init")
+ 
+     # Initialize the log.
+@@ -400,7 +462,17 @@
      renpy.exports.load_module("_errorhandling")
  
      if renpy.exports.loadable("tl/None/common.rpym") or renpy.exports.loadable("tl/None/common.rpymc"):
@@ -686,10 +1462,10 @@ diff -Naur -x __pycache__ -x '*.pyc' -x '*.pyo' -x .git -x '*.orig' -x '*.rej' -
  
      renpy.config.init_system_styles()
      renpy.style.build_styles()
-diff -Naur -x __pycache__ -x '*.pyc' -x '*.pyo' -x .git -x '*.orig' -x '*.rej' -x tmp -x build -x '*.so' .renpy-pristine/renpy/persistent.py renpy-source/renpy/persistent.py
---- .renpy-pristine/renpy/persistent.py	2026-03-21 02:53:28.000000000 +0000
-+++ renpy-source/renpy/persistent.py	2026-06-30 17:05:17.220413300 +0100
-@@ -600,6 +600,9 @@
+diff -Naur --no-dereference -x __pycache__ -x '*.pyc' -x '*.pyo' -x .git -x '*.orig' -x '*.rej' -x tmp -x build -x '*.so' -x libhydrogen -x Setup -x Setup.tfd -x stylesets.py -x styleclass.pyx -x 'style_*functions.pyx' -x styleconstants.pxd -x '*.rpyc' -x '*.rpymc' -x vc_version.py .renpy-pristine/renpy/persistent.py renpy-source/renpy/persistent.py
+--- .renpy-pristine/renpy/persistent.py	2026-11-27 01:17:25.000000000 +0000
++++ renpy-source/renpy/persistent.py	2026-12-23 14:02:56.679206100 +0000
+@@ -656,6 +656,9 @@
          # This is better than not working at all.
          files = [renpy.config.savedir]
  
@@ -699,9 +1475,9 @@ diff -Naur -x __pycache__ -x '*.pyc' -x '*.pyo' -x .git -x '*.orig' -x '*.rej' -
      elif renpy.windows:
          files = [os.path.expanduser("~/RenPy/Persistent")]
  
-diff -Naur -x __pycache__ -x '*.pyc' -x '*.pyo' -x .git -x '*.orig' -x '*.rej' -x tmp -x build -x '*.so' .renpy-pristine/renpy/preferences.py renpy-source/renpy/preferences.py
---- .renpy-pristine/renpy/preferences.py	2026-01-12 02:51:17.000000000 +0000
-+++ renpy-source/renpy/preferences.py	2026-06-30 17:05:17.225808700 +0100
+diff -Naur --no-dereference -x __pycache__ -x '*.pyc' -x '*.pyo' -x .git -x '*.orig' -x '*.rej' -x tmp -x build -x '*.so' -x libhydrogen -x Setup -x Setup.tfd -x stylesets.py -x styleclass.pyx -x 'style_*functions.pyx' -x styleconstants.pxd -x '*.rpyc' -x '*.rpymc' -x vc_version.py .renpy-pristine/renpy/preferences.py renpy-source/renpy/preferences.py
+--- .renpy-pristine/renpy/preferences.py	2026-11-27 01:17:25.000000000 +0000
++++ renpy-source/renpy/preferences.py	2026-12-23 14:02:56.710350100 +0000
 @@ -107,7 +107,7 @@
          all_preferences.append(self)
  
@@ -720,10 +1496,10 @@ diff -Naur -x __pycache__ -x '*.pyc' -x '*.pyo' -x .git -x '*.orig' -x '*.rej' -
  
  # Should video sprites always default to provided displayables if possible?
  Preference("video_image_fallback", False)
-diff -Naur -x __pycache__ -x '*.pyc' -x '*.pyo' -x .git -x '*.orig' -x '*.rej' -x tmp -x build -x '*.so' .renpy-pristine/renpy/pygame/display.pyx renpy-source/renpy/pygame/display.pyx
---- .renpy-pristine/renpy/pygame/display.pyx	2026-03-14 00:55:08.000000000 +0000
-+++ renpy-source/renpy/pygame/display.pyx	2026-06-30 17:05:17.240293600 +0100
-@@ -159,6 +159,17 @@
+diff -Naur --no-dereference -x __pycache__ -x '*.pyc' -x '*.pyo' -x .git -x '*.orig' -x '*.rej' -x tmp -x build -x '*.so' -x libhydrogen -x Setup -x Setup.tfd -x stylesets.py -x styleclass.pyx -x 'style_*functions.pyx' -x styleconstants.pxd -x '*.rpyc' -x '*.rpymc' -x vc_version.py .renpy-pristine/renpy/pygame/display.pyx renpy-source/renpy/pygame/display.pyx
+--- .renpy-pristine/renpy/pygame/display.pyx	2026-11-27 01:17:25.000000000 +0000
++++ renpy-source/renpy/pygame/display.pyx	2026-12-23 14:02:56.753325900 +0000
+@@ -171,6 +171,17 @@
                  else:
                      SDL_SetWindowTitle(self.window, title)
  
@@ -741,10 +1517,32 @@ diff -Naur -x __pycache__ -x '*.pyc' -x '*.pyo' -x .git -x '*.orig' -x '*.rej' -
          if not self.window:
  
              flags |= SDL_WINDOW_HIDDEN
-diff -Naur -x __pycache__ -x '*.pyc' -x '*.pyo' -x .git -x '*.orig' -x '*.rej' -x tmp -x build -x '*.so' .renpy-pristine/renpy/python.py renpy-source/renpy/python.py
---- .renpy-pristine/renpy/python.py	2026-05-15 13:54:09.000000000 +0100
-+++ renpy-source/renpy/python.py	2026-10-09 20:46:28.601969500 +0100
-@@ -948,6 +948,16 @@
+diff -Naur --no-dereference -x __pycache__ -x '*.pyc' -x '*.pyo' -x .git -x '*.orig' -x '*.rej' -x tmp -x build -x '*.so' -x libhydrogen -x Setup -x Setup.tfd -x stylesets.py -x styleclass.pyx -x 'style_*functions.pyx' -x styleconstants.pxd -x '*.rpyc' -x '*.rpymc' -x vc_version.py .renpy-pristine/renpy/python.py renpy-source/renpy/python.py
+--- .renpy-pristine/renpy/python.py	2026-11-27 01:17:25.000000000 +0000
++++ renpy-source/renpy/python.py	2026-12-24 02:05:23.166275700 +0000
+@@ -28,6 +28,7 @@
+ 
+ # Import the python ast module, not ours.
+ import ast
++import copy
+ import collections
+ import contextlib
+ import copyreg
+@@ -235,6 +236,13 @@
+     # Set up the contents of a normal module.
+     d.update(__name__=name, __package__=package, __loader__=None, __spec__=None, __path__=None)
+ 
++    # Switch port: Ren'Py 6's store was a real module, so games written for it could
++    # use __file__ in python blocks (e.g. os.path.realpath(__file__)); Ren'Py 7/8
++    # don't define it, and those games died with a NameError. Give each store one,
++    # as Ren'Py 6 did: the path of Ren'Py's store module.
++    if renpy.switch:
++        d.update(__file__=os.path.join(getattr(renpy.config, "renpy_base", "") or "", "renpy", "store.py"))
++
+     # Set up the default contents of the store.
+     eval("1", d)
+ 
+@@ -1049,6 +1057,16 @@
  
          node.end_lineno, node.end_col_offset = end
  
@@ -759,12 +1557,151 @@ diff -Naur -x __pycache__ -x '*.pyc' -x '*.pyo' -x .git -x '*.orig' -x '*.rej' -
 +            node.end_col_offset = node.col_offset
 +
  
- def quote_eval(s):
-     """
-diff -Naur -x __pycache__ -x '*.pyc' -x '*.pyo' -x .git -x '*.orig' -x '*.rej' -x tmp -x build -x '*.so' .renpy-pristine/renpy/savelocation.py renpy-source/renpy/savelocation.py
---- .renpy-pristine/renpy/savelocation.py	2026-01-12 02:51:17.000000000 +0000
-+++ renpy-source/renpy/savelocation.py	2026-07-02 13:57:24.918696900 +0100
-@@ -37,6 +37,9 @@
+ IMMUTABLE_TYPES = (int, float, str, bool, bytes, type(None), complex)
+ 
+@@ -1067,6 +1085,98 @@
+     return False
+ 
+ 
++# Switch port: Python 2 integer division for games made with Ren'Py 6/7.
++#
++# Ren'Py before 8 ran game code as Python 2, where int / int rounds down. Games
++# rely on that (e.g. slicing text with len(s) / n), which under Python 3 gives a
++# float and raises TypeError. For games whose script_version.txt names a Ren'Py
++# older than 8, the game's own code (never Ren'Py's renpy/ scripts) is compiled
++# with / and /= rewritten to __renpy_py2_div__, which floors when both operands
++# are integers and divides normally otherwise. Files with "rpy python 3" and
++# blocks with "from __future__ import division" keep Python 3 division.
++
++def _switch_py2_div(a, b):
++    if isinstance(a, int) and isinstance(b, int):
++        return a // b
++    return a / b
++
++
++import builtins as _switch_builtins
++
++_switch_builtins.__renpy_py2_div__ = _switch_py2_div
++
++_switch_py2_division: bool | None = None
++
++
++def _switch_use_py2_division(filename: str, flags: int) -> bool:
++    global _switch_py2_division
++
++    if not renpy.switch:
++        return False
++
++    if not filename or filename.startswith(("renpy/", "<")):
++        return False
++
++    if flags & __future__.division.compiler_flag:
++        return False
++
++    if _switch_py2_division is None:
++        # Wait until the game's files are reachable before deciding for good.
++        if renpy.game.script is None:
++            return False
++
++        result = False
++        try:
++            with renpy.loader.load("script_version.txt") as f:
++                version = ast.literal_eval(f.read().decode("utf-8"))
++            result = tuple(version) < (8, 0, 0)
++        except Exception:
++            pass
++
++        _switch_py2_division = result
++        if result:
++            renpy.display.log.write("Switch: script_version %r < 8.0; game code uses Python 2 integer division.", version)
++
++    return _switch_py2_division
++
++
++class _SwitchPy2Division(ast.NodeTransformer):
++    """
++    Rewrites a / b as __renpy_py2_div__(a, b), and x /= y as
++    x = __renpy_py2_div__(x, y).
++    """
++
++    @staticmethod
++    def _call(left, right, like):
++        call = ast.Call(func=ast.Name(id="__renpy_py2_div__", ctx=ast.Load()), args=[left, right], keywords=[])
++        return ast.copy_location(call, like)
++
++    def visit_BinOp(self, node):
++        self.generic_visit(node)
++        if isinstance(node.op, ast.Div):
++            return self._call(node.left, node.right, node)
++        return node
++
++    def visit_AugAssign(self, node):
++        self.generic_visit(node)
++        if isinstance(node.op, ast.Div):
++            load = copy.deepcopy(node.target)
++            for n in ast.walk(load):
++                if hasattr(n, "ctx"):
++                    n.ctx = ast.Load()
++            assign = ast.Assign(targets=[node.target], value=self._call(load, node.value, node))
++            return ast.copy_location(assign, node)
++        return node
++
++
++def _switch_has_future_division(tree) -> bool:
++    for n in ast.walk(tree):
++        if isinstance(n, ast.ImportFrom) and n.module == "__future__":
++            if any(a.name == "division" for a in n.names):
++                return True
++    return False
++
++
+ def py_compile(
+     source: "str | bytes | ast.Module",
+     mode: CompileMode,
+@@ -1138,7 +1248,12 @@
+     if renpy.config.future_annotations:
+         flags |= __future__.annotations.compiler_flag
+ 
+-    key: CompileCache.ItemKey = (hashcode, lineno, filename, mode, flags, column)
++    # Switch: Python 2 division changes the compiled code, so it gets its own
++    # cache entries (an otherwise unused flag bit, only in the key).
++    py2_division = _switch_use_py2_division(filename, flags)
++    key_flags = flags | 0x40000000 if py2_division else flags
++
++    key: CompileCache.ItemKey = (hashcode, lineno, filename, mode, key_flags, column)
+     if cache and (rv := compile_cache.get(key)):
+         return rv
+ 
+@@ -1201,6 +1316,9 @@
+ 
+             tree = wrap_node.visit(tree)
+ 
++            if py2_division and not _switch_has_future_division(tree):
++                tree = _SwitchPy2Division().visit(tree)
++
+             if mode == "hide":
+                 wrap_hide(tree)
+ 
+@@ -1278,6 +1396,15 @@
+     if bytecode.__class__ is tuple:
+         return bytecode[1]
+ 
++    # Switch port: scripts compiled by Ren'Py 8.6 and later leave out AST fields
++    # that hold their default value (e.g. the "expr" of the With statement Ren'Py
++    # pairs with a "show ... with ..."), which this version then sees as None.
++    # An expression that isn't there evaluates to None, as in those versions;
++    # eval(None) raised "TypeError: eval() arg 1 must be a string, bytes or code
++    # object".
++    if bytecode is None:
++        return None
++
+     if globals is None:
+         globals = store_dicts["store"]
+ 
+diff -Naur --no-dereference -x __pycache__ -x '*.pyc' -x '*.pyo' -x .git -x '*.orig' -x '*.rej' -x tmp -x build -x '*.so' -x libhydrogen -x Setup -x Setup.tfd -x stylesets.py -x styleclass.pyx -x 'style_*functions.pyx' -x styleconstants.pxd -x '*.rpyc' -x '*.rpymc' -x vc_version.py .renpy-pristine/renpy/savelocation.py renpy-source/renpy/savelocation.py
+--- .renpy-pristine/renpy/savelocation.py	2026-11-27 01:17:25.000000000 +0000
++++ renpy-source/renpy/savelocation.py	2026-12-23 14:02:56.845115900 +0000
+@@ -39,6 +39,9 @@
  from renpy.loadsave import clear_slot, safe_rename
  import shutil
  
@@ -774,7 +1711,7 @@ diff -Naur -x __pycache__ -x '*.pyc' -x '*.pyo' -x .git -x '*.orig' -x '*.rej' -
  disk_lock = threading.RLock()
  
  # A suffix used to disambguate temporary files being written by multiple
-@@ -100,6 +103,32 @@
+@@ -102,6 +105,32 @@
  
          emscripten.syncfs()
  
@@ -807,7 +1744,7 @@ diff -Naur -x __pycache__ -x '*.pyc' -x '*.pyo' -x .git -x '*.orig' -x '*.rej' -
  
  class FileLocation(object):
      """
-@@ -178,7 +207,14 @@
+@@ -184,7 +213,14 @@
                  slotname = fn[:-suffix_len]
  
                  try:
@@ -823,7 +1760,7 @@ diff -Naur -x __pycache__ -x '*.pyc' -x '*.pyo' -x .git -x '*.orig' -x '*.rej' -
                  except Exception:
                      pass
  
-@@ -666,6 +702,14 @@
+@@ -762,6 +798,14 @@
  
  
  def quit():
@@ -836,24 +1773,68 @@ diff -Naur -x __pycache__ -x '*.pyc' -x '*.pyo' -x .git -x '*.orig' -x '*.rej' -
 +    # (Instruction Abort -> "software closed because an error occurred"). We must
 +    # stop and JOIN them here so a clean return to hbmenu is possible.
      global quit_scan_thread
+     global scan_thread
  
-     with scan_thread_condition:
-diff -Naur -x __pycache__ -x '*.pyc' -x '*.pyo' -x .git -x '*.orig' -x '*.rej' -x tmp -x build -x '*.so' .renpy-pristine/renpy/script.py renpy-source/renpy/script.py
---- .renpy-pristine/renpy/script.py	2026-05-15 13:54:09.000000000 +0100
-+++ renpy-source/renpy/script.py	2026-07-03 22:40:53.883096200 +0100
-@@ -900,7 +900,7 @@
-                     bad_reduction_name=f"<{fn} transformed rpyc data>",
-                 )
+diff -Naur --no-dereference -x __pycache__ -x '*.pyc' -x '*.pyo' -x .git -x '*.orig' -x '*.rej' -x tmp -x build -x '*.so' -x libhydrogen -x Setup -x Setup.tfd -x stylesets.py -x styleclass.pyx -x 'style_*functions.pyx' -x styleconstants.pxd -x '*.rpyc' -x '*.rpymc' -x vc_version.py .renpy-pristine/renpy/script.py renpy-source/renpy/script.py
+--- .renpy-pristine/renpy/script.py	2026-11-27 01:17:25.000000000 +0000
++++ renpy-source/renpy/script.py	2026-12-23 14:23:23.955176600 +0000
+@@ -884,7 +884,7 @@
  
--                if not renpy.macapp:
-+                if not (renpy.macapp or renpy.switch):
+                 # Parallel testcase projects share the common directory and can parse the same source concurrently.
+                 readonly_common = dir == renpy.config.commondir and os.environ.get("RENPY_TEST_READONLY_COMMON") == "1"
+-                if not renpy.macapp and not readonly_common:
++                if not (renpy.macapp or renpy.switch) and not readonly_common:
                      try:
                          with open(rpycfn, "wb") as f:
                              self.write_rpyc_header(f)
-diff -Naur -x __pycache__ -x '*.pyc' -x '*.pyo' -x .git -x '*.orig' -x '*.rej' -x tmp -x build -x '*.so' .renpy-pristine/renpy.py renpy-source/renpy.py
---- .renpy-pristine/renpy.py	2026-05-16 02:28:26.000000000 +0100
-+++ renpy-source/renpy.py	2026-07-01 22:05:22.248793600 +0100
-@@ -44,6 +44,9 @@
+diff -Naur --no-dereference -x __pycache__ -x '*.pyc' -x '*.pyo' -x .git -x '*.orig' -x '*.rej' -x tmp -x build -x '*.so' -x libhydrogen -x Setup -x Setup.tfd -x stylesets.py -x styleclass.pyx -x 'style_*functions.pyx' -x styleconstants.pxd -x '*.rpyc' -x '*.rpymc' -x vc_version.py .renpy-pristine/renpy.py renpy-source/renpy.py
+--- .renpy-pristine/renpy.py	2026-11-27 01:17:25.000000000 +0000
++++ renpy-source/renpy.py	2026-12-25 20:46:30.834312200 +0000
+@@ -1,3 +1,4 @@
++#!/usr/bin/env python3
+ #!/usr/bin/env python
+ 
+ # This file is part of Ren'Py. The license below applies to Ren'Py only.
+@@ -30,6 +31,38 @@
+ import sys
+ import warnings
+ 
++if sys.platform == 'horizon' and not hasattr(os, "sysconf"):
++    # Horizon's posix module has no sysconf(). asyncio (selector_events) calls
++    # os.sysconf('SC_IOV_MAX') at import and handles OSError, not AttributeError, so
++    # games whose libraries import asyncio (socketio/engineio, ...) died at init.
++    # Report every name as unknown. (os is a frozen module in 3.13, so this can't be
++    # patched into lib.zip's os.py.)
++    def _switch_sysconf(name):
++        import errno
++        raise OSError(errno.EINVAL, "sysconf is not available on the Switch", name)
++
++    os.sysconf = _switch_sysconf
++    os.sysconf_names = {}
++
++if sys.platform == 'horizon':
++    # Horizon's rename() won't replace an existing file (FileExistsError), but
++    # os.replace() promises to, and Ren'Py 8.6 relies on it for persistent data,
++    # saves, the shader cache and temporary-file writes. Fall back to removing the
++    # destination first. That isn't atomic, but the SD card filesystem offers
++    # nothing better (Ren'Py 8.5's own safe_rename did the same).
++    _switch_os_replace = os.replace
++
++    def _switch_replace(src, dst, *, src_dir_fd=None, dst_dir_fd=None):
++        try:
++            return _switch_os_replace(src, dst, src_dir_fd=src_dir_fd, dst_dir_fd=dst_dir_fd)
++        except FileExistsError:
++            if os.path.isdir(dst):
++                raise
++            os.unlink(dst, dir_fd=dst_dir_fd)
++            return _switch_os_replace(src, dst, src_dir_fd=src_dir_fd, dst_dir_fd=dst_dir_fd)
++
++    os.replace = _switch_replace
++
+ # Functions to be customized by distributors. ################################
+ 
+ 
+@@ -44,6 +77,9 @@
          The basename of the executable, with the extension removed.
      """
  
@@ -861,9 +1842,9 @@ diff -Naur -x __pycache__ -x '*.pyc' -x '*.pyo' -x .git -x '*.orig' -x '*.rej' -
 +        return "romfs:/Contents/game"
 +
      # A list of candidate game directory names.
-     candidates = [ name ]
+     candidates = [name]
  
-@@ -86,6 +89,9 @@
+@@ -85,6 +121,9 @@
          The absolute path to the Ren'Py base directory, the directory
          containing this file.
      """
@@ -873,31 +1854,168 @@ diff -Naur -x __pycache__ -x '*.pyc' -x '*.pyo' -x .git -x '*.orig' -x '*.rej' -
      path = renpy_base + "/renpy/common"
  
      if os.path.isdir(path):
-@@ -123,6 +129,23 @@
+@@ -92,6 +131,116 @@
+     return None
+ 
+ 
++def _switch_migrate_saves(old_dir, new_dir):
++    """
++    One-time copy of Ren'Py saves from the legacy per-ProgramId Switch "save:" partition
++    to the SD-card location. Runs only once per game (guarded by a marker in new_dir),
++    and only copies files that don't already exist in new_dir, so it never clobbers newer
++    SD saves. Best-effort: any failure is swallowed so save setup can't break.
++
++    Note: in application-takeover mode the "save:" partition belongs to whichever host
++    title launched us, so this can only see the saves made under the host used THIS
++    launch. Launching once via the old host migrates that host's saves.
++    """
++    import os
++    import shutil
++
++    try:
++        marker = new_dir + "/.migrated_from_save_partition"
++        if os.path.exists(marker):
++            return
++
++        os.makedirs(new_dir, exist_ok=True)
++
++        copied = 0
++        if os.path.isdir(old_dir):
++            for dp, _dn, fns in os.walk(old_dir):
++                rel = os.path.relpath(dp, old_dir)
++                tgt = new_dir if rel == "." else os.path.join(new_dir, rel)
++                os.makedirs(tgt, exist_ok=True)
++                for fn in fns:
++                    src = os.path.join(dp, fn)
++                    dst = os.path.join(tgt, fn)
++                    if not os.path.exists(dst):
++                        try:
++                            shutil.copyfile(src, dst)
++                            copied += 1
++                        except Exception:
++                            pass
++
++        # Mark done regardless (even if 0 files) so we don't rescan every launch.
++        try:
++            with open(marker, "w") as f:
++                f.write("1")
++        except Exception:
++            pass
++
++        if copied:
++            print("[switch] migrated %d save file(s): %s -> %s" % (copied, old_dir, new_dir))
++    except Exception:
++        pass
++
++
++def _switch_note_saves(path):
++    """
++    Notes which save folder the running game uses, for engine-picker: it offers to
++    delete a game's saves with the game, but can't work out config.save_directory.
++    """
++
++    try:
++        arc = os.path.basename(os.environ.get("RENPY_SWITCH_GAME_ARCHIVE", ""))
++        if not arc:
++            return
++
++        note = "sdmc:/renpy/saves/.index/" + arc + ".txt"
++
++        try:
++            with open(note, "r", encoding="utf-8") as f:
++                if f.read().strip() == path:
++                    return
++        except Exception:
++            pass
++
++        for d in ("sdmc:/renpy", "sdmc:/renpy/saves", "sdmc:/renpy/saves/.index"):
++            if not os.path.isdir(d):
++                os.mkdir(d)
++
++        with open(note, "w", encoding="utf-8") as f:
++            f.write(path + "\n")
++    except Exception:
++        pass
++
++
++def _switch_note_saves(path):
++    """
++    Notes which save folder the running game uses, for engine-picker: it offers to
++    delete a game's saves with the game, but can't work out config.save_directory.
++    """
++
++    try:
++        arc = os.path.basename(os.environ.get("RENPY_SWITCH_GAME_ARCHIVE", ""))
++        if not arc:
++            return
++
++        note = "sdmc:/renpy/saves/.index/" + arc + ".txt"
++
++        try:
++            with open(note, "r", encoding="utf-8") as f:
++                if f.read().strip() == path:
++                    return
++        except Exception:
++            pass
++
++        for d in ("sdmc:/renpy", "sdmc:/renpy/saves", "sdmc:/renpy/saves/.index"):
++            if not os.path.isdir(d):
++                os.mkdir(d)
++
++        with open(note, "w", encoding="utf-8") as f:
++            f.write(path + "\n")
++    except Exception:
++        pass
++
++
+ def path_to_saves(gamedir, save_directory=None):  # type: (str, str|None) -> str
+     """
+     Given the path to a Ren'Py game directory, and the value of config.
+@@ -121,6 +270,43 @@
          except Exception:
              return False
  
 +    if renpy.switch:
-+        # Every homebrew NRO launched from hbmenu runs under the SAME ProgramId, so
-+        # the mounted "save:" partition is shared across all builds. Isolate each game
-+        # by its config.save_directory (Ren'Py assigns a unique value per project), so
-+        # different games get their own save folder instead of clobbering each other.
-+        # (Different builds/versions of the SAME game keep the same save_directory and
-+        # therefore share saves, which is the desired behaviour for updates.)
++        # Saves live on the SD card, keyed by the game — deliberately NOT in the Switch
++        # "save:" partition. That partition is mounted per the running process's
++        # ProgramId, and in application-takeover mode the ProgramId is the HOST game's,
++        # so each launching title would get its own partition and saves wouldn't carry
++        # over. The SD path is the same no matter how the loader was started, so saves
++        # are agnostic of the launching app.
++        #
++        # The key is config.save_directory (Ren'Py assigns a unique, version-stable value
++        # per project), so different games stay isolated while builds/versions of the
++        # same game share saves (correct for updates). If a game somehow has no
++        # save_directory, fall back to the mounted archive's filename.
++        import re
++
 +        sd = save_directory
 +        if isinstance(sd, bytes):
 +            sd = sd.decode("utf-8", "replace")
-+        if sd:
-+            import re
-+            sub = re.sub(r"[^A-Za-z0-9._-]", "_", sd).strip("_")
-+            if sub:
-+                return "save:/Data/" + sub + "/"
-+        return "save:/Data/"
++
++        key = re.sub(r"[^A-Za-z0-9._-]", "_", sd).strip("_") if sd else ""
++        if key:
++            new_dir = "sdmc:/renpy/saves/" + key
++            # One-time migration of any saves from the legacy per-ProgramId "save:"
++            # partition (same folder name) into the new SD location.
++            _switch_migrate_saves("save:/Data/" + key, new_dir)
++            _switch_note_saves(new_dir + "/")
++            _switch_note_saves(new_dir + "/")
++            return new_dir + "/"
++
++        # No config.save_directory: key by the archive filename. No migration here — the
++        # legacy fallback shared a single "save:/Data/" across all such games, so there's
++        # nothing unambiguous to migrate from.
++        arc = os.path.basename(os.environ.get("RENPY_SWITCH_GAME_ARCHIVE", ""))
++        akey = re.sub(r"[^A-Za-z0-9._-]", "_", arc).strip("_") if arc else "default"
++        _switch_note_saves("sdmc:/renpy/saves/" + akey + "/")
++        _switch_note_saves("sdmc:/renpy/saves/" + akey + "/")
++        return "sdmc:/renpy/saves/" + akey + "/"
 +
      # Android.
      if renpy.android:
          paths = [
-@@ -211,6 +234,9 @@
+@@ -208,6 +394,9 @@
      Returns the absolute path to the Ren'Py base directory.
      """
  
@@ -907,88 +2025,36 @@ diff -Naur -x __pycache__ -x '*.pyc' -x '*.pyo' -x .git -x '*.orig' -x '*.rej' -
      renpy_base = os.path.dirname(os.path.abspath(__file__))
      renpy_base = os.path.abspath(renpy_base)
  
-@@ -225,6 +251,9 @@
+@@ -223,6 +412,9 @@
  
-     import renpy # @UnresolvedImport
+     import renpy  # @UnresolvedImport
  
 +    if renpy.switch:
 +        return "save:/Logs/"
 +
      if renpy.android:
-         return os.environ['ANDROID_PUBLIC']
+         return os.environ["ANDROID_PUBLIC"]
  
-diff -Naur -x __pycache__ -x '*.pyc' -x '*.pyo' -x .git -x '*.orig' -x '*.rej' -x tmp -x build -x '*.so' .renpy-pristine/setup.py renpy-source/setup.py
---- .renpy-pristine/setup.py	2026-05-15 13:54:08.000000000 +0100
-+++ renpy-source/setup.py	2026-07-02 15:04:59.354015100 +0100
-@@ -82,8 +82,13 @@
-     if cubism:
-         setuplib.include_dirs.append("{}/Core/include".format(cubism))
+diff -Naur --no-dereference -x __pycache__ -x '*.pyc' -x '*.pyo' -x .git -x '*.orig' -x '*.rej' -x tmp -x build -x '*.so' -x libhydrogen -x Setup -x Setup.tfd -x stylesets.py -x styleclass.pyx -x 'style_*functions.pyx' -x styleconstants.pxd -x '*.rpyc' -x '*.rpymc' -x vc_version.py .renpy-pristine/setup.py renpy-source/setup.py
+--- .renpy-pristine/setup.py	2026-11-27 01:17:25.000000000 +0000
++++ renpy-source/setup.py	2026-12-23 14:22:50.494655100 +0000
+@@ -142,11 +142,14 @@
+             packages="sdl3",
+         )
  
--    pkgconfig_packages = "assimp\n" + pkgconfig_packages
--    library("assimp")
-+    # Switch: assimp (3D model loader) is not built or shipped — there's no libassimp
-+    # for the target and the module is stripped from the CMake build. RENPY_NO_ASSIMP
-+    # skips adding -lassimp to the global link list; otherwise every host cythonize
-+    # link fails with "cannot find -lassimp" (harmless but very noisy).
+-    cython(
+-        "renpy.gl2.assimp",
+-        ["src/assimpio.c"],
+-        packages="assimp sdl3",
+-    )
++    # Switch: assimp (3D model loader) is not built or shipped; there's no libassimp
++    # for the target. RENPY_NO_ASSIMP leaves the module out.
 +    if not os.environ.get("RENPY_NO_ASSIMP"):
-+        pkgconfig_packages = "assimp\n" + pkgconfig_packages
-+        library("assimp")
- 
-     # src/ directory.
-     cython("_renpy", [ "src/IMG_savepng.c", "src/core.c" ])
-@@ -134,7 +139,8 @@
-     if cubism:
-         cython("renpy.gl2.live2dmodel", [ "src/live2dcsm.c" ])
- 
--    cython("renpy.gl2.assimp", [ "src/assimpio.cc" ], language="c++")
-+    if not os.environ.get("RENPY_NO_ASSIMP"):
-+        cython("renpy.gl2.assimp", [ "src/assimpio.cc" ], language="c++")
++        cython(
++            "renpy.gl2.assimp",
++            ["src/assimpio.c"],
++            packages="assimp sdl3",
++        )
  
      # renpy.text
      cython("renpy.text.textsupport")
-diff -Naur -x __pycache__ -x '*.pyc' -x '*.pyo' -x .git -x '*.orig' -x '*.rej' -x tmp -x build -x '*.so' .renpy-pristine/src/libhydrogen/impl/random/switch_enc.h renpy-source/src/libhydrogen/impl/random/switch_enc.h
---- .renpy-pristine/src/libhydrogen/impl/random/switch_enc.h	1970-01-01 01:00:00.000000000 +0100
-+++ renpy-source/src/libhydrogen/impl/random/switch_enc.h	2026-06-30 18:03:37.304939800 +0100
-@@ -0,0 +1,30 @@
-+#ifndef hydro_random_switch_enc_H
-+#define hydro_random_switch_enc_H
-+
-+#include <switch.h>
-+#include <string.h>
-+#include <stdint.h>
-+#include <time.h>
-+
-+
-+static void randomGetBytes(void *buf, size_t len) {
-+    uint8_t *p = (uint8_t *)buf;
-+    uint64_t counter = (uint64_t)time(NULL); // простой seed
-+    for (size_t i = 0; i < len; ++i) {
-+        counter ^= (counter << 13);
-+        counter ^= (counter >> 7);
-+        counter ^= (counter << 17);
-+        p[i] = (uint8_t)counter;
-+    }
-+}
-+
-+static int hydro_random_init(void)
-+{
-+    randomGetBytes(hydro_random_context.state,
-+                   sizeof hydro_random_context.state);
-+    hydro_random_context.counter = 0;
-+    hydro_random_context.available = 0;
-+    return 0;
-+}
-+
-+#endif
-diff -Naur -x __pycache__ -x '*.pyc' -x '*.pyo' -x .git -x '*.orig' -x '*.rej' -x tmp -x build -x '*.so' .renpy-pristine/src/libhydrogen/impl/random.h renpy-source/src/libhydrogen/impl/random.h
---- .renpy-pristine/src/libhydrogen/impl/random.h	2025-07-13 06:38:59.000000000 +0100
-+++ renpy-source/src/libhydrogen/impl/random.h	2026-06-30 18:03:29.546965900 +0100
-@@ -29,6 +29,8 @@
- # include "random/stm32.h"
- #elif defined(__RTTHREAD__)
- # include "random/rtthread.h"
-+#elif defined(__SWITCH__)
-+# include "random/switch_enc.h"
- #else
- # error Unsupported platform
- #endif

@@ -1,6 +1,6 @@
 #include "video_player.h"
 #include <switch.h>
-#include <SDL2/SDL.h>
+#include <SDL3/SDL.h>
 #include <libavformat/avformat.h>
 #include <libavcodec/avcodec.h>
 #include <libswscale/swscale.h>
@@ -19,6 +19,8 @@
 
 #define SKIP_HOLD_TIME 3.0
 #define DEFAULT_DELAY_SECONDS 3.0
+/* Most decoded audio (bytes) kept queued ahead of playback: one second of 48 kHz
+   stereo S16. The decode loop waits while the stream holds more than this. */
 #define AUDIO_BUFFER_SIZE (48000 * 2 * 2)
 #define MAX_PATH_LENGTH 512
 
@@ -33,24 +35,15 @@ static SDL_Renderer *global_renderer = NULL;
 
 typedef struct {
     uint8_t *data;
-    int size;
-    int write_pos;
-    int read_pos;
-    int available;
-    SDL_mutex *mutex;
-    SDL_cond *cond;
-} AudioBuffer;
-
-typedef struct {
-    uint8_t *data;
     size_t size;
     size_t pos;
 } MemoryFile;
 
 typedef struct {
     SDL_Texture *texture;
-    SDL_AudioDeviceID audio_device;
-    AudioBuffer audio_buf;
+    /* SDL3 plays audio through a stream bound to the default device; we push
+       converted S16 stereo into it and SDL pulls from it on its own thread. */
+    SDL_AudioStream *audio_stream;
     
     AVFormatContext *fmt_ctx;
     AVCodecContext *video_codec_ctx;
@@ -75,7 +68,7 @@ void video_player_init()
     printf("[Video] Initializing SDL subsystem\n");
     
     // Инициализируем только аудио, если видео уже было инициализировано Ren'Py
-    if (SDL_InitSubSystem(SDL_INIT_AUDIO) < 0) {
+    if (!SDL_InitSubSystem(SDL_INIT_AUDIO)) {
         printf("[Video] SDL_InitSubSystem audio failed: %s\n", SDL_GetError());
         return;
     }
@@ -128,42 +121,6 @@ void video_player_quit()
     printf("[Video] Video player shutdown complete\n");
 }
 
-void audio_callback(void *userdata, Uint8 *stream, int len)
-{
-    AudioBuffer *buf = (AudioBuffer*)userdata;
-    if (!buf || !buf->mutex) return;
-    
-    SDL_LockMutex(buf->mutex);
-    
-    if (buf->available == 0) {
-        memset(stream, 0, len);
-        SDL_UnlockMutex(buf->mutex);
-        return;
-    }
-    
-    int to_copy = len;
-    if (to_copy > buf->available)
-        to_copy = buf->available;
-    
-    int first_chunk = buf->size - buf->read_pos;
-    if (first_chunk >= to_copy) {
-        memcpy(stream, buf->data + buf->read_pos, to_copy);
-        buf->read_pos = (buf->read_pos + to_copy) % buf->size;
-    } else {
-        memcpy(stream, buf->data + buf->read_pos, first_chunk);
-        memcpy(stream + first_chunk, buf->data, to_copy - first_chunk);
-        buf->read_pos = to_copy - first_chunk;
-    }
-    
-    buf->available -= to_copy;
-    
-    if (to_copy < len)
-        memset(stream + to_copy, 0, len - to_copy);
-    
-    SDL_CondSignal(buf->cond);
-    SDL_UnlockMutex(buf->mutex);
-}
-
 void draw_circle_progress(SDL_Renderer *ren, int cx, int cy, int radius, int thickness, float progress)
 {
     if (progress <= 0.0f) return;
@@ -181,90 +138,20 @@ void draw_circle_progress(SDL_Renderer *ren, int cx, int cy, int radius, int thi
             float current_radius = radius - thickness/2 + t;
             int x = cx + (int)(cosf(angle) * current_radius);
             int y = cy + (int)(sinf(angle) * current_radius);
-            SDL_RenderDrawPoint(ren, x, y);
+            SDL_RenderPoint(ren, (float)x, (float)y);
         }
     }
 }
 
-static bool init_audio_buffer(AudioBuffer *buf, int size)
+/* Queue converted audio, first waiting (briefly, in small sleeps) while the stream
+   already holds AUDIO_BUFFER_SIZE bytes, so decoding never runs far ahead. */
+static bool write_audio_data(SDL_AudioStream *stream, const uint8_t *data, int size)
 {
-    buf->data = (uint8_t*)malloc(size);
-    if (!buf->data) return false;
-    
-    buf->size = size;
-    buf->write_pos = 0;
-    buf->read_pos = 0;
-    buf->available = 0;
-    
-    buf->mutex = SDL_CreateMutex();
-    buf->cond = SDL_CreateCond();
-    
-    if (!buf->mutex || !buf->cond) {
-        if (buf->data) free(buf->data);
-        if (buf->mutex) SDL_DestroyMutex(buf->mutex);
-        if (buf->cond) SDL_DestroyCond(buf->cond);
-        return false;
+    if (!stream) return false;
+    while (SDL_GetAudioStreamQueued(stream) > AUDIO_BUFFER_SIZE) {
+        SDL_Delay(2);
     }
-    
-    return true;
-}
-
-static void cleanup_audio_buffer(AudioBuffer *buf)
-{
-    if (!buf) return;
-    
-    if (buf->mutex) SDL_LockMutex(buf->mutex);
-    
-    if (buf->data) {
-        free(buf->data);
-        buf->data = NULL;
-    }
-    
-    buf->size = 0;
-    buf->write_pos = 0;
-    buf->read_pos = 0;
-    buf->available = 0;
-    
-    if (buf->mutex) {
-        SDL_UnlockMutex(buf->mutex);
-        SDL_DestroyMutex(buf->mutex);
-        buf->mutex = NULL;
-    }
-    
-    if (buf->cond) {
-        SDL_DestroyCond(buf->cond);
-        buf->cond = NULL;
-    }
-}
-
-static bool write_audio_data(AudioBuffer *buf, const uint8_t *data, int size)
-{
-    if (!buf || !buf->mutex) return false;
-    
-    SDL_LockMutex(buf->mutex);
-    
-    while (buf->available + size > buf->size) {
-        SDL_CondWait(buf->cond, buf->mutex);
-    }
-    
-    int free_space = buf->size - buf->available;
-    if (free_space >= size) {
-        int space_to_end = buf->size - buf->write_pos;
-        if (space_to_end >= size) {
-            memcpy(buf->data + buf->write_pos, data, size);
-            buf->write_pos = (buf->write_pos + size) % buf->size;
-        } else {
-            memcpy(buf->data + buf->write_pos, data, space_to_end);
-            memcpy(buf->data, data + space_to_end, size - space_to_end);
-            buf->write_pos = size - space_to_end;
-        }
-        buf->available += size;
-        SDL_UnlockMutex(buf->mutex);
-        return true;
-    }
-    
-    SDL_UnlockMutex(buf->mutex);
-    return false;
+    return SDL_PutAudioStreamData(stream, data, size);
 }
 
 static void clear_screen(SDL_Renderer *renderer)
@@ -437,17 +324,13 @@ static void cleanup_video_state(VideoState *state)
     
     printf("[Video] Starting cleanup...\n");
     
-    // Закрываем аудио устройство
-    if (state->audio_initialized && state->audio_device > 0) {
-        printf("[Video] Closing audio device\n");
-        SDL_PauseAudioDevice(state->audio_device, 1);
-        SDL_CloseAudioDevice(state->audio_device);
-        state->audio_device = 0;
+    // Закрываем аудио устройство (destroying the stream also closes its device)
+    if (state->audio_stream) {
+        printf("[Video] Closing audio stream\n");
+        SDL_DestroyAudioStream(state->audio_stream);
+        state->audio_stream = NULL;
         state->audio_initialized = false;
     }
-    
-    // Освобождаем аудио буфер
-    cleanup_audio_buffer(&state->audio_buf);
     
     // Освобождаем текстуру (она всегда создается нами)
     if (state->texture) {
@@ -528,16 +411,16 @@ static bool create_or_reuse_window(int width, int height)
         SDL_Window *existing_window = NULL;
         
         // Проверяем все окна SDL
-        int num_windows = SDL_GetNumVideoDisplays();
-        for (int i = 0; i < num_windows; i++) {
-            existing_window = SDL_GetWindowFromID(i + 1);
-            if (existing_window) {
-                printf("[Video] Found existing window from Ren'Py (ID: %d)\n", i + 1);
-                global_window = existing_window;
-                window_created_by_us = false;
-                break;
-            }
+        int num_windows = 0;
+        SDL_Window **windows = SDL_GetWindows(&num_windows);
+        if (windows && num_windows > 0) {
+            existing_window = windows[0];
+            printf("[Video] Found existing window from Ren'Py (ID: %u)\n",
+                   (unsigned)SDL_GetWindowID(existing_window));
+            global_window = existing_window;
+            window_created_by_us = false;
         }
+        SDL_free(windows);
         
         // Если не нашли существующего окна, создаем свое
         if (!global_window) {
@@ -545,19 +428,14 @@ static bool create_or_reuse_window(int width, int height)
             
             // Инициализируем видео подсистему
             if (!sdl_video_initialized) {
-                if (SDL_InitSubSystem(SDL_INIT_VIDEO) < 0) {
+                if (!SDL_InitSubSystem(SDL_INIT_VIDEO)) {
                     printf("[Video] SDL_InitSubSystem video failed: %s\n", SDL_GetError());
                     return false;
                 }
                 sdl_video_initialized = true;
             }
             
-            global_window = SDL_CreateWindow("Video", 
-                                           SDL_WINDOWPOS_CENTERED, 
-                                           SDL_WINDOWPOS_CENTERED, 
-                                           width, 
-                                           height, 
-                                           0);
+            global_window = SDL_CreateWindow("Video", width, height, SDL_WINDOW_OPENGL);
             if (!global_window) {
                 printf("[Video] Could not create window: %s\n", SDL_GetError());
                 return false;
@@ -567,7 +445,7 @@ static bool create_or_reuse_window(int width, int height)
             printf("[Video] Window created by us\n");
             
             // Скрываем курсор
-            SDL_ShowCursor(SDL_DISABLE);
+            SDL_HideCursor();
         } else {
             printf("[Video] Using existing window from Ren'Py\n");
 																		 
@@ -582,13 +460,12 @@ static bool create_or_reuse_window(int width, int height)
     
     // Создаем или переиспользуем рендерер
     if (!global_renderer) {
-        global_renderer = SDL_CreateRenderer(global_window, -1, 
-                                           SDL_RENDERER_ACCELERATED | 
-                                           SDL_RENDERER_PRESENTVSYNC);
+        global_renderer = SDL_CreateRenderer(global_window, NULL);
         if (!global_renderer) {
             printf("[Video] Could not create renderer: %s\n", SDL_GetError());
             return false;
         }
+        SDL_SetRenderVSync(global_renderer, 1);
         renderer_created_by_us = true;
         printf("[Video] Renderer created by us\n");
     }
@@ -816,13 +693,6 @@ void play_video_file_delay(const char *input_path, int skip_enabled, float delay
         return;
     }
     
-    // Инициализируем аудио буфер
-    if (!init_audio_buffer(&state->audio_buf, AUDIO_BUFFER_SIZE)) {
-        printf("[Video] Failed to init audio buffer\n");
-        cleanup_video_state(state);
-        return;
-    }
-    
     state->resources_allocated = true;
     
     // Подготавливаем кадры
@@ -859,20 +729,19 @@ void play_video_file_delay(const char *input_path, int skip_enabled, float delay
     
     // Настраиваем аудио в SDL
     if (state->audio_codec_ctx && state->swr_ctx) {
-        SDL_AudioSpec wanted_spec, obtained_spec;
-        SDL_zero(wanted_spec);
-        wanted_spec.freq = 48000;
-        wanted_spec.format = AUDIO_S16SYS;
-        wanted_spec.channels = 2;
-        wanted_spec.samples = 1024;
-        wanted_spec.callback = audio_callback;
-        wanted_spec.userdata = &state->audio_buf;
+        SDL_AudioSpec spec;
+        SDL_zero(spec);
+        spec.freq = 48000;
+        spec.format = SDL_AUDIO_S16;
+        spec.channels = 2;
         
-        state->audio_device = SDL_OpenAudioDevice(NULL, 0, &wanted_spec, &obtained_spec, 0);
-        if (state->audio_device > 0) {
+        state->audio_stream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, NULL, NULL);
+        if (state->audio_stream) {
             state->audio_initialized = true;
-            SDL_PauseAudioDevice(state->audio_device, 0);
+            SDL_ResumeAudioStreamDevice(state->audio_stream);   /* streams open paused */
             printf("[Video] Audio initialized\n");
+        } else {
+            printf("[Video] Audio stream failed: %s\n", SDL_GetError());
         }
     }
     
@@ -880,7 +749,7 @@ void play_video_file_delay(const char *input_path, int skip_enabled, float delay
     if (delay_seconds > 0) {
         printf("[Video] Waiting %.1f seconds before playback...\n", delay_seconds);
         
-        Uint32 start_delay = SDL_GetTicks();
+        Uint64 start_delay = SDL_GetTicks();
         float elapsed_delay = 0.0f;
         bool skip_delay = false;
         
@@ -896,7 +765,7 @@ void play_video_file_delay(const char *input_path, int skip_enabled, float delay
             
             SDL_Event event;
             while (SDL_PollEvent(&event)) {
-                if (event.type == SDL_QUIT) {
+                if (event.type == SDL_EVENT_QUIT) {
                     skip_delay = true;
                     break;
                 }
@@ -912,7 +781,7 @@ void play_video_file_delay(const char *input_path, int skip_enabled, float delay
     AVPacket *packet = av_packet_alloc();
     bool quit = false;
     float hold_time = 0.0f;
-    Uint32 last_button_check = SDL_GetTicks();
+    Uint64 last_button_check = SDL_GetTicks();
     
     // Для синхронизации видео
     int64_t start_time = av_gettime();
@@ -950,7 +819,7 @@ void play_video_file_delay(const char *input_path, int skip_enabled, float delay
         retry_count = 0;
         
         // Проверка кнопок
-        Uint32 now = SDL_GetTicks();
+        Uint64 now = SDL_GetTicks();
         float delta_time = (now - last_button_check) / 1000.0f;
         last_button_check = now;
         
@@ -971,7 +840,7 @@ void play_video_file_delay(const char *input_path, int skip_enabled, float delay
         
         SDL_Event event;
         while (SDL_PollEvent(&event)) {
-            if (event.type == SDL_QUIT) {
+            if (event.type == SDL_EVENT_QUIT) {
                 quit = true;
                 av_packet_unref(packet);
                 break;
@@ -1016,7 +885,7 @@ void play_video_file_delay(const char *input_path, int skip_enabled, float delay
                                 rgba_frame->linesize[0]);
                 
                 SDL_RenderClear(global_renderer);
-                SDL_RenderCopy(global_renderer, state->texture, NULL, NULL);
+                SDL_RenderTexture(global_renderer, state->texture, NULL, NULL);
                 
                 if (hold_time > 0.0f) {
                     float progress = fminf(hold_time / SKIP_HOLD_TIME, 1.0f);
@@ -1055,7 +924,7 @@ void play_video_file_delay(const char *input_path, int skip_enabled, float delay
                     if (converted > 0) {
                         int actual_size = av_samples_get_buffer_size(&out_linesize, 2,
                                                                     converted, AV_SAMPLE_FMT_S16, 1);
-                        write_audio_data(&state->audio_buf, converted_audio, actual_size);
+                        write_audio_data(state->audio_stream, converted_audio, actual_size);
                     }
                     
                     av_freep(&converted_audio);
