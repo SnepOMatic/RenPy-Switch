@@ -91,9 +91,30 @@ diff -Naur --no-dereference -x __pycache__ -x '*.pyc' -x '*.pyo' -x .git -x '*.o
  
      renpy.importer.init_importer()
 diff -Naur --no-dereference -x __pycache__ -x '*.pyc' -x '*.pyo' -x .git -x '*.orig' -x '*.rej' -x tmp -x build -x '*.so' -x libhydrogen -x Setup -x Setup.tfd -x stylesets.py -x styleclass.pyx -x 'style_*functions.pyx' -x styleconstants.pxd -x '*.rpyc' -x '*.rpymc' -x vc_version.py .renpy-pristine/renpy/compat/fixes.py renpy-source/renpy/compat/fixes.py
---- .renpy-pristine/renpy/compat/fixes.py	2026-11-27 01:17:25.000000000 +0000
-+++ renpy-source/renpy/compat/fixes.py	2026-12-24 01:52:45.641521900 +0000
-@@ -31,15 +31,36 @@
+--- .renpy-pristine/renpy/compat/fixes.py	2026-11-26 00:00:00.000000000 +0000
++++ renpy-source/renpy/compat/fixes.py	2026-12-31 00:00:00.000000000 +0000
+@@ -27,32 +27,91 @@
+ import token
+ import io
+ import ast
++import functools
++
++# Switch port: Python 2 builtins, for the .py files of older games. These are
++# imported by the modules that use them (renpy.python.switch_compile_module).
++PY2_NAMES = ("basestring", "cmp", "long", "raw_input", "reduce", "unichr", "unicode", "xrange")
++
++basestring = (str,)
++long = int
++raw_input = input
++reduce = functools.reduce
++unichr = chr
++unicode = str
++xrange = range
++
++
++def cmp(a, b):
++    return (a > b) - (a < b)
+ 
  
  def fix_octal_numbers(tokens: Iterator[tokenize.TokenInfo]):
      """
@@ -101,9 +122,9 @@ diff -Naur --no-dereference -x __pycache__ -x '*.pyc' -x '*.pyo' -x .git -x '*.o
 -    as NUMBER which starts with '0'. This replaces this as a 0oXXX.
 +    This fixes python-2 style octal numbers, rewriting them as 0oXXX.
 +
-+    Python 3's tokenizer splits a Python 2 octal like 0755 into two adjacent
-+    NUMBER tokens, "0" and "755" (or "00" and "7" for 007), so those pairs are
-+    joined. Other literals that start with 0 (0.5, 0e3, 0j, 0x1F, 00) are a
++    Depending on its version, Python 3's tokenizer gives a Python 2 octal like
++    0755 as one NUMBER token, or as two adjacent ones, "0" and "755" (or "00"
++    and "7" for 007), so those pairs are joined. Other literals that start with 0 (0.5, 0e3, 0j, 0x1F, 00) are a
 +    single token and are left alone: rewriting them made otherwise fixable
 +    Python 2 blocks fail to compile. (Switch port fix.)
      """
@@ -129,6 +150,10 @@ diff -Naur --no-dereference -x __pycache__ -x '*.pyc' -x '*.pyo' -x .git -x '*.o
 +            zero = t
 +            continue
 +
++        if t.type == token.NUMBER and t.string[:1] == "0" and set(t.string) <= set("01234567"):
++            yield tokenize.TokenInfo(token.NUMBER, "0o" + t.string.lstrip("0"), t.start, t.end, t.line)
++            continue
++
 +        yield t
 +
 +    if zero is not None:
@@ -136,6 +161,124 @@ diff -Naur --no-dereference -x __pycache__ -x '*.pyc' -x '*.pyo' -x .git -x '*.o
  
  
  def fix_spaceship(tokens: Iterator[tokenize.TokenInfo]):
+     """
+-    This fixes the Python 2 spaceship operator (<>).
++    This fixes the Python 2 spaceship operator (<>). Python 3.13's tokenizer
++    gives it as two tokens. (Switch port fix.)
+     """
+ 
++    less = None
++
+     for t in tokens:
++        if less is not None:
++            if t.type == token.OP and t.string == ">" and t.start == less.end:
++                yield tokenize.TokenInfo(token.OP, "!=", less.start, t.end, t.line)
++                less = None
++                continue
++
++            yield less
++            less = None
++
+         if t.type == token.OP and t.string == "<>":
+             yield tokenize.TokenInfo(token.OP, "!=", t.start, t.end, t.line)
++        elif t.type == token.OP and t.string == "<":
++            less = t
+         else:
+             yield t
+ 
++    if less is not None:
++        yield less
++
+ 
+ def fix_backtick_repr(tokens: Iterator[tokenize.TokenInfo]):
+     """
+@@ -128,8 +187,86 @@
+     return newline
+ 
+ 
++def fix_except(line: list[tokenize.TokenInfo]):
++    """
++    This turns `except Error, e:` into `except Error as e:`. (Switch port fix.)
++    """
++
++    if line[0].type != token.NAME or line[0].string != "except":
++        return line
++
++    depth = 0
++
++    for i, t in enumerate(line[:-2]):
++        if t.type != token.OP:
++            continue
++        if t.string in "([{":
++            depth += 1
++        elif t.string in ")]}":
++            depth -= 1
++        elif depth == 0 and t.string == ":":
++            break
++        elif depth == 0 and t.string == ",":
++            if line[i + 1].type == token.NAME and line[i + 2].string == ":":
++                # Between the comma's neighbors, with spaces of its own.
++                newline = list(line)
++                newline[i] = tokenize.TokenInfo(token.NAME, " as ", t.start, line[i + 1].start, t.line)
++                return newline
++            break
++
++    return line
++
++
++COMPOUND_STATEMENTS = {"if", "elif", "else", "for", "while", "try", "except", "finally", "with"}
++
++
++def split_statements(line: list[tokenize.TokenInfo]):
++    """
++    Splits a line like `if debug: print "a"; print "b"` after each colon or
++    semicolon that ends a statement (or its header). (Switch port fix.)
++    """
++
++    rv = [[]]
++    depth = 0
++    lambdas = 0
++    header = line[0].type == token.NAME and line[0].string in COMPOUND_STATEMENTS
++
++    for t in line:
++        rv[-1].append(t)
++
++        if t.type == token.NAME and t.string == "lambda":
++            lambdas += 1
++        elif t.type != token.OP:
++            continue
++        elif t.string in ("(", "[", "{"):
++            depth += 1
++        elif t.string in (")", "]", "}"):
++            depth -= 1
++        elif depth:
++            continue
++        elif t.string == ";":
++            rv.append([])
++        elif t.string == ":":
++            if lambdas:
++                lambdas -= 1
++            elif header:
++                header = False
++                rv.append([])
++
++    return [i for i in rv if i]
++
++
+ def fix_lines(tokens: Iterator[tokenize.TokenInfo]):
+     def fix_line(line):
++        if not line:
++            return line
++
++        line = fix_except(line)
++
++        statements = split_statements(line)
++        if len(statements) > 1:
++            return [t for i in statements for t in fix_print(i)]
++
+         line = fix_print(line)
+         line = fix_raise(line)
+         return line
 diff -Naur --no-dereference -x __pycache__ -x '*.pyc' -x '*.pyo' -x .git -x '*.orig' -x '*.rej' -x tmp -x build -x '*.so' -x libhydrogen -x Setup -x Setup.tfd -x stylesets.py -x styleclass.pyx -x 'style_*functions.pyx' -x styleconstants.pxd -x '*.rpyc' -x '*.rpymc' -x vc_version.py .renpy-pristine/renpy/config.py renpy-source/renpy/config.py
 --- .renpy-pristine/renpy/config.py	2026-11-27 01:17:25.000000000 +0000
 +++ renpy-source/renpy/config.py	2026-12-23 14:02:55.969888200 +0000
@@ -1518,8 +1661,8 @@ diff -Naur --no-dereference -x __pycache__ -x '*.pyc' -x '*.pyo' -x .git -x '*.o
  
              flags |= SDL_WINDOW_HIDDEN
 diff -Naur --no-dereference -x __pycache__ -x '*.pyc' -x '*.pyo' -x .git -x '*.orig' -x '*.rej' -x tmp -x build -x '*.so' -x libhydrogen -x Setup -x Setup.tfd -x stylesets.py -x styleclass.pyx -x 'style_*functions.pyx' -x styleconstants.pxd -x '*.rpyc' -x '*.rpymc' -x vc_version.py .renpy-pristine/renpy/python.py renpy-source/renpy/python.py
---- .renpy-pristine/renpy/python.py	2026-11-27 01:17:25.000000000 +0000
-+++ renpy-source/renpy/python.py	2026-12-24 02:05:23.166275700 +0000
+--- .renpy-pristine/renpy/python.py	2026-11-26 00:00:00.000000000 +0000
++++ renpy-source/renpy/python.py	2026-12-31 00:00:00.000000000 +0000
 @@ -28,6 +28,7 @@
  
  # Import the python ast module, not ours.
@@ -1559,7 +1702,7 @@ diff -Naur --no-dereference -x __pycache__ -x '*.pyc' -x '*.pyo' -x .git -x '*.o
  
  IMMUTABLE_TYPES = (int, float, str, bool, bytes, type(None), complex)
  
-@@ -1067,6 +1085,98 @@
+@@ -1067,6 +1085,299 @@
      return False
  
  
@@ -1582,6 +1725,91 @@ diff -Naur --no-dereference -x __pycache__ -x '*.pyc' -x '*.pyo' -x .git -x '*.o
 +import builtins as _switch_builtins
 +
 +_switch_builtins.__renpy_py2_div__ = _switch_py2_div
++
++
++def _switch_py2_ne(self, other):
++    return NotImplemented  # Python then compares identity, as Python 2 does.
++
++
++class _SwitchPy2Compare:
++    """
++    What _switch_py2_class gives to classes that define __cmp__.
++    """
++
++    def __lt__(self, other):
++        return self.__cmp__(other) < 0
++
++    def __le__(self, other):
++        return self.__cmp__(other) <= 0
++
++    def __eq__(self, other):
++        return self.__cmp__(other) == 0
++
++    def __ne__(self, other):
++        return self.__cmp__(other) != 0
++
++    def __gt__(self, other):
++        return self.__cmp__(other) > 0
++
++    def __ge__(self, other):
++        return self.__cmp__(other) >= 0
++
++
++def _switch_py2_class(cls):
++    """
++    Decorates the classes of games written for Python 2, where:
++
++    * != doesn't use __eq__: without an __ne__ it compares identity, so
++      `obj != None` works even if __eq__ looks at fields of the other object.
++    * A class that defines __eq__ keeps its hash.
++    * __cmp__, __nonzero__, __div__ and next are used.
++    """
++
++    d = cls.__dict__
++
++    if "__cmp__" in d:
++        for name in ("__lt__", "__le__", "__eq__", "__ne__", "__gt__", "__ge__"):
++            if name not in d:
++                setattr(cls, name, _SwitchPy2Compare.__dict__[name])
++
++    elif "__eq__" in d and cls.__ne__ is object.__ne__:
++        cls.__ne__ = _switch_py2_ne
++
++    if d.get("__hash__", True) is None:
++        for base in cls.__mro__[1:]:
++            if "__hash__" in base.__dict__:
++                if base.__dict__["__hash__"] is not None:
++                    cls.__hash__ = base.__dict__["__hash__"]
++                break
++
++    for old, new in (("__nonzero__", "__bool__"), ("__div__", "__truediv__"), ("__idiv__", "__itruediv__")):
++        if old in d and new not in d:
++            setattr(cls, new, d[old])
++
++    if "next" in d and "__iter__" in d and "__next__" not in d:
++        cls.__next__ = d["next"]
++
++    return cls
++
++
++_switch_builtins.__renpy_py2_class__ = _switch_py2_class
++
++
++def _switch_py2_method(obj, name, *args):
++    """
++    obj.iteritems() and the like, and obj.has_key(k), on objects without them.
++    """
++
++    if hasattr(obj, name):
++        return getattr(obj, name)(*args)
++
++    if name == "has_key":
++        return args[0] in obj
++
++    return iter(getattr(obj, name[4:])())
++
++
++_switch_builtins.__renpy_py2_method__ = _switch_py2_method
 +
 +_switch_py2_division: bool | None = None
 +
@@ -1621,8 +1849,42 @@ diff -Naur --no-dereference -x __pycache__ -x '*.pyc' -x '*.pyo' -x .git -x '*.o
 +class _SwitchPy2Division(ast.NodeTransformer):
 +    """
 +    Rewrites a / b as __renpy_py2_div__(a, b), and x /= y as
-+    x = __renpy_py2_div__(x, y).
++    x = __renpy_py2_div__(x, y). Classes get _switch_py2_class as a decorator.
++
++    `division`
++        False leaves / alone (from __future__ import division).
++
++    `methods`
++        True to also rewrite d.iteritems(), d.has_key(k), etc. Dicts made in
++        .rpy files have these already.
 +    """
++
++    def __init__(self, division=True, methods=False):
++        self.division = division
++        self.methods = methods
++
++    def visit_ClassDef(self, node):
++        self.generic_visit(node)
++        name = ast.copy_location(ast.Name(id="__renpy_py2_class__", ctx=ast.Load()), node)
++        node.decorator_list.append(name)  # The last one is applied first.
++        return node
++
++    def visit_Call(self, node):
++        self.generic_visit(node)
++        if not self.methods or node.keywords or not isinstance(node.func, ast.Attribute):
++            return node
++
++        nargs = {"iteritems": 0, "iterkeys": 0, "itervalues": 0, "has_key": 1}.get(node.func.attr)
++        if nargs != len(node.args) or any(isinstance(i, ast.Starred) for i in node.args):
++            return node
++
++        attr = ast.copy_location(ast.Constant(value=node.func.attr), node)
++        call = ast.Call(
++            func=ast.copy_location(ast.Name(id="__renpy_py2_method__", ctx=ast.Load()), node),
++            args=[node.func.value, attr] + node.args,
++            keywords=[],
++        )
++        return ast.copy_location(call, node)
 +
 +    @staticmethod
 +    def _call(left, right, like):
@@ -1631,13 +1893,13 @@ diff -Naur --no-dereference -x __pycache__ -x '*.pyc' -x '*.pyo' -x .git -x '*.o
 +
 +    def visit_BinOp(self, node):
 +        self.generic_visit(node)
-+        if isinstance(node.op, ast.Div):
++        if self.division and isinstance(node.op, ast.Div):
 +            return self._call(node.left, node.right, node)
 +        return node
 +
 +    def visit_AugAssign(self, node):
 +        self.generic_visit(node)
-+        if isinstance(node.op, ast.Div):
++        if self.division and isinstance(node.op, ast.Div):
 +            load = copy.deepcopy(node.target)
 +            for n in ast.walk(load):
 +                if hasattr(n, "ctx"):
@@ -1655,10 +1917,92 @@ diff -Naur --no-dereference -x __pycache__ -x '*.pyc' -x '*.pyo' -x .git -x '*.o
 +    return False
 +
 +
++def _switch_add_py2_names(tree):
++    """
++    Imports the Python 2 builtins (xrange, unicode, ...) that a module uses, but
++    doesn't define. A module that deals with NameError is left to do so itself.
++    """
++
++    used = set()
++    defined = set()
++
++    for n in ast.walk(tree):
++        if isinstance(n, ast.Name):
++            (used if isinstance(n.ctx, ast.Load) else defined).add(n.id)
++        elif isinstance(n, (ast.FunctionDef, ast.ClassDef)):
++            defined.add(n.name)
++        elif isinstance(n, ast.arg):
++            defined.add(n.arg)
++        elif isinstance(n, ast.alias):
++            if n.name == "*":
++                return
++            defined.add((n.asname or n.name).partition(".")[0])
++        elif isinstance(n, ast.ExceptHandler):
++            if n.type is None or any(isinstance(i, ast.Name) and i.id == "NameError" for i in ast.walk(n.type)):
++                return
++
++    names = sorted((used - defined) & set(renpy.compat.fixes.PY2_NAMES))
++    if not names:
++        return
++
++    # After the docstring and the __future__ imports.
++    index = 0
++    for i, n in enumerate(tree.body):
++        docstring = i == 0 and isinstance(n, ast.Expr) and isinstance(n.value, ast.Constant)
++        if docstring or (isinstance(n, ast.ImportFrom) and n.module == "__future__"):
++            index = i + 1
++        else:
++            break
++
++    tree.body.insert(
++        index,
++        ast.ImportFrom(module="renpy.compat.fixes", names=[ast.alias(name=i, asname=None) for i in names], level=0),
++    )
++
++
++def switch_compile_module(data: bytes, filename: str):
++    """
++    Compiles a .py file of the game, for renpy.importer. If it isn't valid
++    Python 3, or the game was made with Ren'Py 6 or 7, it gets the same Python 2
++    fixes as the Python in .rpy files (see py_compile).
++    """
++
++    py2 = _switch_use_py2_division(filename, 0)
++
++    try:
++        if not py2:
++            return compile(data, filename, "exec", dont_inherit=True)
++
++        tree = compile(data, filename, "exec", ast.PyCF_ONLY_AST, dont_inherit=True)
++
++    except SyntaxError as e:
++        try:
++            source = importlib.util.decode_source(data)
++            tree = compile(renpy.compat.fixes.fix_tokens(source), filename, "exec", ast.PyCF_ONLY_AST, dont_inherit=True)
++        except Exception:
++            raise e from None
++
++        py2 = True  # Whatever the game says, this file is Python 2.
++
++    if py2:
++        tree = _SwitchPy2Division(not _switch_has_future_division(tree), True).visit(tree)
++        _switch_add_py2_names(tree)
++        ast.fix_missing_locations(tree)
++
++    try:
++        return compile(tree, filename, "exec", dont_inherit=True)
++    except SyntaxError as e:
++        try:
++            tree = ast.fix_missing_locations(renpy.compat.fixes.fix_ast(tree))
++            return compile(tree, filename, "exec", dont_inherit=True)
++        except Exception:
++            raise e from None
++
++
  def py_compile(
      source: "str | bytes | ast.Module",
      mode: CompileMode,
-@@ -1138,7 +1248,12 @@
+@@ -1138,7 +1449,12 @@
      if renpy.config.future_annotations:
          flags |= __future__.annotations.compiler_flag
  
@@ -1666,23 +2010,23 @@ diff -Naur --no-dereference -x __pycache__ -x '*.pyc' -x '*.pyo' -x .git -x '*.o
 +    # Switch: Python 2 division changes the compiled code, so it gets its own
 +    # cache entries (an otherwise unused flag bit, only in the key).
 +    py2_division = _switch_use_py2_division(filename, flags)
-+    key_flags = flags | 0x40000000 if py2_division else flags
++    key_flags = flags | 0x60000000 if py2_division else flags
 +
 +    key: CompileCache.ItemKey = (hashcode, lineno, filename, mode, key_flags, column)
      if cache and (rv := compile_cache.get(key)):
          return rv
  
-@@ -1201,6 +1316,9 @@
+@@ -1201,6 +1517,9 @@
  
              tree = wrap_node.visit(tree)
  
-+            if py2_division and not _switch_has_future_division(tree):
-+                tree = _SwitchPy2Division().visit(tree)
++            if py2_division:
++                tree = _SwitchPy2Division(not _switch_has_future_division(tree)).visit(tree)
 +
              if mode == "hide":
                  wrap_hide(tree)
  
-@@ -1278,6 +1396,15 @@
+@@ -1278,6 +1597,15 @@
      if bytecode.__class__ is tuple:
          return bytecode[1]
  
@@ -2058,3 +2402,18 @@ diff -Naur --no-dereference -x __pycache__ -x '*.pyc' -x '*.pyo' -x .git -x '*.o
  
      # renpy.text
      cython("renpy.text.textsupport")
+diff -Naur --no-dereference -x __pycache__ -x '*.pyc' -x '*.pyo' -x .git -x '*.orig' -x '*.rej' -x tmp -x build -x '*.so' -x libhydrogen -x Setup -x Setup.tfd -x stylesets.py -x styleclass.pyx -x 'style_*functions.pyx' -x styleconstants.pxd -x '*.rpyc' -x '*.rpymc' -x vc_version.py .renpy-pristine/renpy/importer.py renpy-source/renpy/importer.py
+--- .renpy-pristine/renpy/importer.py	2026-11-26 00:00:00.000000000 +0000
++++ renpy-source/renpy/importer.py	2026-12-31 00:00:00.000000000 +0000
+@@ -319,6 +319,11 @@
+ 
+         return self.source_to_code(source, module_info.filename)
+ 
++    @staticmethod
++    def source_to_code(data, path="<string>"):
++        # Switch: Python 2 modules of older games (print statements, integer division, ...).
++        return renpy.python.switch_compile_module(data, path)
++
+     def get_data(self, path: str):
+         path = path.replace("\\", "/")
+ 
