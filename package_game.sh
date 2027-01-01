@@ -25,7 +25,7 @@
 #                      the project folder, else scraped config.version, else "1.0".
 #   --icon  PATH       (see below) — a splash.png in the project folder is also used
 #                      as the boot splash automatically if present.
-#   --author "Name"    Publisher/author. Default: "RenpySwitch".
+#   --author "Name"    Publisher/author. Default: "Unknown".
 #   --icon  PATH       Icon source image (any size/format ImageMagick or PIL reads).
 #                      Default (in order): icon.png in the project folder (alongside
 #                      game.json / splash.png), else <game>/gui/window_icon.png, else
@@ -54,7 +54,7 @@ die() { echo "ERROR: $*" >&2; exit 1; }
 usage() { sed -n '2,/^set -e$/p' "$0" | sed 's/^# \{0,1\}//; /^set -e$/d'; exit "${1:-0}"; }
 
 # ---- parse args ----
-GAME_IN=""; NAME_OVERRIDE=""; VER_OVERRIDE=""; AUTHOR="RenpySwitch"
+GAME_IN=""; NAME_OVERRIDE=""; VER_OVERRIDE=""; AUTHOR="Unknown"
 ICON_OVERRIDE=""; OUT=""; DO_COMPILE=1
 while [ $# -gt 0 ]; do
     case "$1" in

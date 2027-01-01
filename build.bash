@@ -149,7 +149,7 @@ if [ "$SKIP_GAME" = 1 ]; then
     # reused; only game/ is absent.
     echo "SKIP_GAME=1: building loader NRO (no embedded game)."
     LOADER_TITLE="${TITLE:-RenPy Loader}"
-    LOADER_AUTHOR="${AUTHOR:-RenpySwitch}"
+    LOADER_AUTHOR="${AUTHOR:-SnepOMatic}"
     LOADER_ICON="${ICON:-../PyNX_python3.13.0_horizonOS_switch/icon.jpg}"
     $DEVKITPRO/tools/bin/nacptool --create "$LOADER_TITLE" "$LOADER_AUTHOR" "$RENPY_VER" ./raw/app.nacp
     LOADER_NRO_ICON=""; [ -f "$LOADER_ICON" ] && LOADER_NRO_ICON="--icon=$LOADER_ICON"
@@ -159,7 +159,7 @@ if [ "$SKIP_GAME" = 1 ]; then
     ls -la ./raw/loader.nro
 else
     TITLE="${TITLE:-The Question}"
-    AUTHOR="${AUTHOR:-RenpySwitch}"
+    AUTHOR="${AUTHOR:-SnepOMatic}"
     ICON="${ICON:-../PyNX_python3.13.0_horizonOS_switch/icon.jpg}"
     $DEVKITPRO/tools/bin/nacptool --create "$TITLE" "$AUTHOR" "$RENPY_VER" ./raw/app.nacp
     NRO_ICON=""; [ -f "$ICON" ] && NRO_ICON="--icon=$ICON"
