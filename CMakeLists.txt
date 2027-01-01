@@ -244,6 +244,13 @@ else()
                     "read WOFF2 (Ren'Py 8.6's built-in fonts). Run build_freetype_switch.sh.")
 endif()
 
+# Assimp: Ren'Py's 3D models (renpy.gl2.assimp), from build_assimp_switch.sh.
+set(SWITCH_ASSIMP_PREFIX "${CMAKE_SOURCE_DIR}/deps/assimp" CACHE PATH
+    "Prefix of the locally built Assimp (see build_assimp_switch.sh)")
+if(NOT EXISTS "${SWITCH_ASSIMP_PREFIX}/lib/libassimp.a")
+    message(FATAL_ERROR "Assimp not found in ${SWITCH_ASSIMP_PREFIX}. Run build_assimp_switch.sh first.")
+endif()
+
 # harfbuzz: Ren'Py's ftfont/hbfont. (With SDL2 it came in through SDL2_ttf.)
 pkg_check_modules(HARFBUZZ REQUIRED IMPORTED_TARGET harfbuzz)
 pkg_check_modules(ZLIB REQUIRED IMPORTED_TARGET zlib)
@@ -305,7 +312,7 @@ list(APPEND INCLUDES
     ${CMAKE_SOURCE_DIR}/renpy-source/tmp/gen
 )
 
-target_include_directories(renpy-switch PRIVATE ${INCLUDES})
+target_include_directories(renpy-switch PRIVATE ${INCLUDES} ${SWITCH_ASSIMP_PREFIX}/include)
 # The local FreeType's headers must win over portlibs/include/freetype2 in INCLUDES.
 if(SWITCH_FREETYPE_INCLUDE)
     target_include_directories(renpy-switch BEFORE PRIVATE ${SWITCH_FREETYPE_INCLUDE})
@@ -321,6 +328,7 @@ target_compile_options(renpy-switch PRIVATE
 target_link_libraries(renpy-switch
     ${DEVKITPRO}/portlibs/switch/lib/libpython3.13.a
     ${DEVKITPRO}/portlibs/switch/lib/libfribidi.a
+    ${SWITCH_ASSIMP_PREFIX}/lib/libassimp.a
     m
     z
     PkgConfig::EGL

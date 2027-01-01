@@ -26,22 +26,7 @@ diff -Naur --no-dereference -x __pycache__ -x '*.pyc' -x '*.pyo' -x .git -x '*.o
  
  # A flag that's set to true if the game directory is bundled inside a mac app.
  macapp: bool = False
-@@ -579,7 +582,13 @@
-     import renpy.gl2.gl2shader
-     import renpy.gl2.gl2texture
-     import renpy.gl2.live2d
--    import renpy.gl2.assimp
-+
-+    # assimp (3D model loader) has no libassimp backend on Switch and is excluded
-+    # from the build; import it optionally like the other native-only modules.
-+    try:
-+        import renpy.gl2.assimp
-+    except ImportError:
-+        pass
- 
-     import renpy.minstore
-     import renpy.defaultstore
-@@ -666,6 +675,12 @@
+@@ -666,6 +669,12 @@
  
      import renpy
  
@@ -552,50 +537,6 @@ diff -Naur --no-dereference -x __pycache__ -x '*.pyc' -x '*.pyo' -x .git -x '*.o
      if save and (renpy.store._quit_slot is not None):
          renpy.loadsave.save(renpy.store._quit_slot, getattr(renpy.store, "save_name", ""))
  
-diff -Naur --no-dereference -x __pycache__ -x '*.pyc' -x '*.pyo' -x .git -x '*.orig' -x '*.rej' -x tmp -x build -x '*.so' -x libhydrogen -x Setup -x Setup.tfd -x stylesets.py -x styleclass.pyx -x 'style_*functions.pyx' -x styleconstants.pxd -x '*.rpyc' -x '*.rpymc' -x vc_version.py .renpy-pristine/renpy/gl2/assimp.py renpy-source/renpy/gl2/assimp.py
---- .renpy-pristine/renpy/gl2/assimp.py	1970-01-01 00:00:00.000000000 +0000
-+++ renpy-source/renpy/gl2/assimp.py	2026-12-23 14:02:56.374536300 +0000
-@@ -0,0 +1,40 @@
-+# Switch port stub for renpy.gl2.assimp.
-+#
-+# The real module is a Cython extension wrapping libassimp (3D / glTF model
-+# loading), which has no backend on the Switch and is excluded from the build.
-+# This pure-Python stub provides the public names the rest of the engine
-+# references so import_all(), defaultstore, and the per-frame display loop work.
-+# Actually loading a 3D model raises NotImplementedError.
-+
-+import threading
-+
-+# Referenced by renpy.__init__.Backup's skip-set and the loader machinery.
-+loader = None
-+loader_lock = threading.RLock()
-+
-+
-+def free_memory():
-+    """Called from the display core each frame; nothing to free here."""
-+    return
-+
-+
-+def preload():
-+    """Called from renpy.display.im; no assimp assets to preload."""
-+    return
-+
-+
-+def finish_predict():
-+    """Called from renpy.display.predict; nothing to finish."""
-+    return
-+
-+
-+class GLTFModel(object):
-+    """
-+    Exposed to the creator-facing store as GLTFModel. Instantiating it means a
-+    game is trying to use a 3D model, which the Switch port does not support.
-+    """
-+
-+    def __init__(self, *args, **kwargs):
-+        raise NotImplementedError(
-+            "3D models (assimp / glTF) are not supported on the Switch port of Ren'Py."
-+        )
 diff -Naur --no-dereference -x __pycache__ -x '*.pyc' -x '*.pyo' -x .git -x '*.orig' -x '*.rej' -x tmp -x build -x '*.so' -x libhydrogen -x Setup -x Setup.tfd -x stylesets.py -x styleclass.pyx -x 'style_*functions.pyx' -x styleconstants.pxd -x '*.rpyc' -x '*.rpymc' -x vc_version.py .renpy-pristine/renpy/gl2/gl2draw.pyx renpy-source/renpy/gl2/gl2draw.pyx
 --- .renpy-pristine/renpy/gl2/gl2draw.pyx	2026-11-27 01:17:25.000000000 +0000
 +++ renpy-source/renpy/gl2/gl2draw.pyx	2026-12-23 14:24:48.253581600 +0000
@@ -2379,29 +2320,6 @@ diff -Naur --no-dereference -x __pycache__ -x '*.pyc' -x '*.pyo' -x .git -x '*.o
      if renpy.android:
          return os.environ["ANDROID_PUBLIC"]
  
-diff -Naur --no-dereference -x __pycache__ -x '*.pyc' -x '*.pyo' -x .git -x '*.orig' -x '*.rej' -x tmp -x build -x '*.so' -x libhydrogen -x Setup -x Setup.tfd -x stylesets.py -x styleclass.pyx -x 'style_*functions.pyx' -x styleconstants.pxd -x '*.rpyc' -x '*.rpymc' -x vc_version.py .renpy-pristine/setup.py renpy-source/setup.py
---- .renpy-pristine/setup.py	2026-11-27 01:17:25.000000000 +0000
-+++ renpy-source/setup.py	2026-12-23 14:22:50.494655100 +0000
-@@ -142,11 +142,14 @@
-             packages="sdl3",
-         )
- 
--    cython(
--        "renpy.gl2.assimp",
--        ["src/assimpio.c"],
--        packages="assimp sdl3",
--    )
-+    # Switch: assimp (3D model loader) is not built or shipped; there's no libassimp
-+    # for the target. RENPY_NO_ASSIMP leaves the module out.
-+    if not os.environ.get("RENPY_NO_ASSIMP"):
-+        cython(
-+            "renpy.gl2.assimp",
-+            ["src/assimpio.c"],
-+            packages="assimp sdl3",
-+        )
- 
-     # renpy.text
-     cython("renpy.text.textsupport")
 diff -Naur --no-dereference -x __pycache__ -x '*.pyc' -x '*.pyo' -x .git -x '*.orig' -x '*.rej' -x tmp -x build -x '*.so' -x libhydrogen -x Setup -x Setup.tfd -x stylesets.py -x styleclass.pyx -x 'style_*functions.pyx' -x styleconstants.pxd -x '*.rpyc' -x '*.rpymc' -x vc_version.py .renpy-pristine/renpy/importer.py renpy-source/renpy/importer.py
 --- .renpy-pristine/renpy/importer.py	2026-11-26 00:00:00.000000000 +0000
 +++ renpy-source/renpy/importer.py	2026-12-31 00:00:00.000000000 +0000

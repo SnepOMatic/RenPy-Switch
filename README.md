@@ -38,12 +38,13 @@ Like the picker, it needs the homebrew menu in full-memory mode: hold <kbd>R</kb
 - **Touch and controller** input, and the console's own keyboard for typing.
 - **Video and sound**, through FFmpeg.
 - **Images** in PNG, JPEG, WebP and AVIF, and WOFF2 fonts.
+- **3D models:** `GLTFModel` loads glTF files (`.gltf`, `.glb`), through [Assimp](https://github.com/assimp/assimp).
 
 Saves are kept on the SD card in `sdmc:/renpy/saves/`, in one folder per game. New versions of a game keep using the same saves.
 
 ### What doesn't
 
-- **Live2D** and **3D models** (Assimp) aren't built in.
+- **Live2D** isn't built in.
 - **Online features:** games that use the `requests` library load, but every request fails as if offline, and there is no TLS.
 - Games that need their own compiled Python modules won't run.
 

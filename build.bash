@@ -17,10 +17,9 @@ mkdir -p source/module include/module include/gen
 # --- Cythonize Ren'Py via its setup.py -> renpy-source/tmp/gen/** ---
 # `setup.py generate` (Ren'Py 8.6+) only runs Cython and writes src/Setup (the module
 # list); it never compiles or touches host libraries, so no host SDL3 is needed.
-# RENPY_NO_ASSIMP leaves out the assimp module (no libassimp on the Switch).
 echo "Cythonizing Ren'Py $RENPY_VER..."
 pushd renpy-source
-RENPY_NO_ASSIMP=1 python3.13 setup.py generate
+python3.13 setup.py generate
 popd
 
 # --- Gather C sources into a flat source/module/ (CMake globs these) ---
@@ -28,12 +27,10 @@ popd
 # plus include/gen/renpy_static_modules.h, the module list main.c registers.
 python3.13 make_static_modules.py renpy-source source/module include/gen
 cp renpy-source/src/*.c source/module/                # hand-written C (core, ffmedia, ftsupport, ...)
-cp renpy-source/src/*.cc source/module/ 2>/dev/null || true   # assimpio.cc (C++)
 cp renpy-source/src/pygame/*.c source/module/         # alphablit, write_jpeg/png, rotozoom, gfxprimitives
 cp renpy-source/src/tinyfiledialogs/*.c source/module/
 cp renpy-source/src/libhydrogen/hydrogen.c source/module/
 rm -f source/module/live2dcsm.c                       # Live2D/Cubism: not built (no CUBISM SDK)
-rm -f source/module/assimpio.c source/module/assimpio.cc source/module/renpy.gl2.assimp.c   # assimp 3D model loader: no libassimp on Switch
 rm -f source/module/tinyfiledialogs.c source/module/renpy.tfd.c    # native file dialogs (termios): not on Switch
 rm -f source/module/hydrogen.c     # libhydrogen built via renpy.encryption (unity build) — avoid duplicate symbols
 
@@ -57,10 +54,11 @@ echo "== source/module contents =="
 ls source/module
 
 # Local dependency builds the loader links (each a no-op once built): FreeType with
-# WOFF2 (Ren'Py 8.6's fonts) and SDL3_image. Run before switchvars.sh, whose
+# WOFF2 (Ren'Py 8.6's fonts), SDL3_image and Assimp (3D models). Run before switchvars.sh, whose
 # CC/CFLAGS would leak into their CMake configures.
 [ -f deps/freetype/libs.cmake ] || bash build_freetype_switch.sh
 [ -f deps/sdl3_image/lib/libSDL3_image.a ] || bash build_sdl3_image_switch.sh
+[ -f deps/assimp/lib/libassimp.a ] || bash build_assimp_switch.sh
 
 source /opt/devkitpro/switchvars.sh
 
