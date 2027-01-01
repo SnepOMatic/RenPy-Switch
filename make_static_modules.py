@@ -34,7 +34,6 @@ from pathlib import Path
 
 # Modules that are generated but not linked on the Switch.
 SKIP = {
-    "renpy.gl2.live2dmodel",  # needs the Cubism SDK
     "renpy.tfd",              # native file dialogs (termios); import is guarded
 }
 

@@ -39,14 +39,40 @@ Like the picker, it needs the homebrew menu in full-memory mode: hold <kbd>R</kb
 - **Video and sound**, through FFmpeg.
 - **Images** in PNG, JPEG, WebP and AVIF, and WOFF2 fonts.
 - **3D models:** `GLTFModel` loads glTF files (`.gltf`, `.glb`), through [Assimp](https://github.com/assimp/assimp).
+- **Live2D**, once you've added Live2D's library yourself: see [Live2D](#live2d).
 
 Saves are kept on the SD card in `sdmc:/renpy/saves/`, in one folder per game. New versions of a game keep using the same saves.
 
 ### What doesn't
 
-- **Live2D** isn't built in.
 - **Online features:** games that use the `requests` library load, but every request fails as if offline, and there is no TLS.
 - Games that need their own compiled Python modules won't run.
+
+## Live2D
+
+Games that use Live2D need the **Cubism Core** library. It belongs to Live2D Inc. and isn't included here, so you have to
+download it from them and accept their terms. Without it, such a game stops with a message that points to this page.
+
+1. Open the [Cubism SDK for Native download page](https://www.live2d.com/en/sdk/download/native/). Read the license
+   agreement there, and only go on if you agree to it and your use is allowed by it.
+2. Download the SDK, **5-r.6 or newer** (Cubism 5.3 or later is required), and unpack the zip.
+3. In the unpacked folder, find the **Android arm64-v8a** library:
+
+   ```
+   Core/dll/android/arm64-v8a/libLive2DCubismCore.so
+   ```
+
+   The files of the same name in the other folders (`x86_64`, `linux`, ...) don't work, and neither does the `.a` file.
+4. Copy it to this place on the SD card. Create the folders if they don't exist:
+
+   ```
+   sdmc:/switch/renpy/live2d/libLive2DCubismCore.so
+   ```
+
+One copy is enough for all games. The library inside a game's own download isn't used: it's for another platform, or too old.
+Please don't ask for the file here or share it with others: each user needs to get it from Live2D.
+
+Live2D and Cubism are trademarks of Live2D Inc. This project isn't made, endorsed or supported by them.
 
 ## Troubleshooting
 
@@ -86,5 +112,7 @@ it as an update. The build uses a prebuilt Python from the `ci-deps-1` pre-relea
 - **[greg6821-debug/RenpySwitch](https://github.com/greg6821-debug/RenpySwitch)**, which this port started from
 - **[PyNX](https://github.com/layeraudioai/PyNX_python3.13.0_horizonOS_switch)**, for Python on the Switch
 - **devkitPro / switchbrew**, for devkitA64, libnx and the libraries
+- **[Assimp](https://github.com/assimp/assimp)** by the assimp team, for 3D models (BSD 3-Clause; its licence text is
+  in `licenses/assimp.txt` inside the engine's NRO)
 
 This is a personal, unofficial project. It isn't affiliated with Ren'Py or Nintendo, and comes without any warranty.

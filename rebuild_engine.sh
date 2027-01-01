@@ -22,6 +22,8 @@ cp sources/main.c          source/main.c
 cp sources/game_picker.c   source/game_picker.c
 cp sources/game_picker.h   source/game_picker.h
 cp sources/switch_stubs.c  source/module/switch_stubs.c
+cp sources/live2d/*.c      source/module/
+cp sources/live2d/*.h      include/module/
 
 echo "    relinking ELF (-j$JOBS)"
 rm -f build/renpy-switch.elf

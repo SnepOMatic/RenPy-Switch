@@ -19,7 +19,8 @@ mkdir -p source/module include/module include/gen
 # list); it never compiles or touches host libraries, so no host SDL3 is needed.
 echo "Cythonizing Ren'Py $RENPY_VER..."
 pushd renpy-source
-python3.13 setup.py generate
+# CUBISM turns the Live2D module on; only sources/live2d/ is needed to compile it.
+CUBISM="$PWD/../sources/live2d" python3.13 setup.py generate
 popd
 
 # --- Gather C sources into a flat source/module/ (CMake globs these) ---
@@ -30,7 +31,7 @@ cp renpy-source/src/*.c source/module/                # hand-written C (core, ff
 cp renpy-source/src/pygame/*.c source/module/         # alphablit, write_jpeg/png, rotozoom, gfxprimitives
 cp renpy-source/src/tinyfiledialogs/*.c source/module/
 cp renpy-source/src/libhydrogen/hydrogen.c source/module/
-rm -f source/module/live2dcsm.c                       # Live2D/Cubism: not built (no CUBISM SDK)
+rm -f source/module/live2dcsm.c                       # sources/live2d/switch_live2d.c takes its place
 rm -f source/module/tinyfiledialogs.c source/module/renpy.tfd.c    # native file dialogs (termios): not on Switch
 rm -f source/module/hydrogen.c     # libhydrogen built via renpy.encryption (unity build) — avoid duplicate symbols
 
@@ -43,6 +44,8 @@ find include/module -mindepth 2 -name '*.h' -exec mv -n -t include/module {} + 2
 cp -r renpy-source/src/libhydrogen include/module/libhydrogen
 find include/module -type d -empty -delete
 
+cp sources/live2d/*.c source/module/   # Live2D: loads the library the user provides
+cp sources/live2d/*.h include/module/
 cp sources/main.c source/main.c
 cp sources/video_player.c source/video_player.c
 cp sources/video_player.h source/video_player.h

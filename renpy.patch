@@ -574,6 +574,67 @@ diff -Naur --no-dereference -x __pycache__ -x '*.pyc' -x '*.pyo' -x .git -x '*.o
          except pygame.error as e:
              renpy.display.log.write("Flip failed %r", e)
              renpy.game.interface.display_reset = True
+diff -Naur --no-dereference -x __pycache__ -x '*.pyc' -x '*.pyo' -x .git -x '*.orig' -x '*.rej' -x tmp -x build -x '*.so' -x libhydrogen -x Setup -x Setup.tfd -x stylesets.py -x styleclass.pyx -x 'style_*functions.pyx' -x styleconstants.pxd -x '*.rpyc' -x '*.rpymc' -x vc_version.py .renpy-pristine/renpy/gl2/live2d.py renpy-source/renpy/gl2/live2d.py
+--- .renpy-pristine/renpy/gl2/live2d.py	2026-11-27 01:17:25.000000000 +0000
++++ renpy-source/renpy/gl2/live2d.py	2026-12-23 14:24:48.253581600 +0000
+@@ -43,11 +43,46 @@
+ 
+ did_onetime_init = False
+ 
++# Switch: the library is Live2D's own, so the user has to provide it.
++SWITCH_LIVE2D_LIBRARY = "sdmc:/switch/renpy/live2d/libLive2DCubismCore.so"
++SWITCH_LIVE2D_HELP = "See https://github.com/SnepOMatic/RenPy-Switch#live2d for how to add it."
++
++switch_live2d_error = None
++
+ did_web_init = False
+ 
+ web_is_incompatible = False
+ 
+ 
++def switch_load_live2d():
++    """
++    Loads the Live2D library from the SD card, or raises an exception that says what to do.
++    """
++
++    global switch_live2d_error
++
++    if switch_live2d_error is None:
++        if not os.path.exists(SWITCH_LIVE2D_LIBRARY):
++            switch_live2d_error = (
++                "This game uses Live2D, which needs a file that isn't included with this engine: "
++                + SWITCH_LIVE2D_LIBRARY + "\n" + SWITCH_LIVE2D_HELP
++            )
++        else:
++            try:
++                if renpy.gl2.live2dmodel.load(SWITCH_LIVE2D_LIBRARY.encode("utf-8")):  # type: ignore
++                    return
++                reason = "it isn't Live2D's library for Android arm64-v8a."
++            except Exception as e:
++                reason = str(e)
++
++            switch_live2d_error = (
++                "This game uses Live2D, but " + SWITCH_LIVE2D_LIBRARY + " can't be used: " + reason + "\n"
++                "Live2D Cubism 5.3 or later is required. " + SWITCH_LIVE2D_HELP
++            )
++
++    raise Exception(switch_live2d_error)
++
++
+ def onetime_init():
+     global did_onetime_init
+ 
+@@ -70,6 +105,10 @@
+         dll = "libLive2DCubismCore.dylib"
+     elif renpy.ios:
+         dll = sys.executable
++    elif renpy.switch:
++        switch_load_live2d()
++        did_onetime_init = True
++        return
+     else:
+         dll = "libLive2DCubismCore.so"
+ 
 diff -Naur --no-dereference -x __pycache__ -x '*.pyc' -x '*.pyo' -x .git -x '*.orig' -x '*.rej' -x tmp -x build -x '*.so' -x libhydrogen -x Setup -x Setup.tfd -x stylesets.py -x styleclass.pyx -x 'style_*functions.pyx' -x styleconstants.pxd -x '*.rpyc' -x '*.rpymc' -x vc_version.py .renpy-pristine/renpy/loader.py renpy-source/renpy/loader.py
 --- .renpy-pristine/renpy/loader.py	2026-11-27 01:17:25.000000000 +0000
 +++ renpy-source/renpy/loader.py	2026-12-24 02:27:11.537963200 +0000

@@ -12,6 +12,7 @@
 #include <EGL/egl.h>
 #include <png.h>
 #include "video_player.h"
+#include "switch_live2d.h"
 /* Compile the game picker straight into main.o via #include, instead of listing it
    as a separate CMake source. This sidesteps a mount/cmake-cache flake where CMake
    kept configuring without game_picker.c (undefined reference to game_picker_run at
@@ -817,6 +818,7 @@ void userAppExit(void)
            and stopping the scan threads now join them before we reach here.
          - accountExit() / nsExit(): release the account + ns sessions we opened.
        romfs is unmounted by libnx's fsdevUnmountAll(). */
+    switch_live2d_exit();
     appletUnlockExit();
 
     if (fsdevGetDeviceFileSystem("save"))

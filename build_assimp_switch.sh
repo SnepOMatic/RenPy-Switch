@@ -67,7 +67,16 @@ cmake -S "$SRC" -B "$WORK/build" "${GEN_ARGS[@]}" \
 
 cmake --build "$WORK/build" -j "$JOBS"
 cmake --install "$WORK/build"
-cp "$SRC/LICENSE" "$PREFIX/LICENSE"
+
+# The notices that must come with a compiled copy: Assimp's own, and those of the
+# libraries inside it. build_loader.sh puts this file in the NRO.
+{
+    cat "$SRC/LICENSE"
+    for l in pugixml/LICENSE.md rapidjson/license.txt utf8cpp/doc/LICENSE openddlparser/LICENSE earcut-hpp/LICENSE; do
+        printf '\n\n==============================================================================\n%s (part of Assimp)\n==============================================================================\n\n' "${l%%/*}"
+        cat "$SRC/contrib/$l"
+    done
+} > "$PREFIX/LICENSE"
 
 echo
 echo "==> Assimp $ASSIMP_VER installed in $PREFIX"
